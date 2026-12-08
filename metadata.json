@@ -1,0 +1,6 @@
+{
+  "name": "RSO Calc",
+  "description": "Minimal native Android Kotlin and Jetpack Compose scaffold for RSO Calc with strict domain, parser, spatial, service, and UI package separation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
