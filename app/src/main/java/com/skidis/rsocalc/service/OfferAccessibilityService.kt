@@ -1,0 +1,132 @@
+package com.skidis.rsocalc.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.skidis.rsocalc.domain.OfferRecord
+import com.skidis.rsocalc.domain.ParseResult
+import com.skidis.rsocalc.parser.LyftOfferParser
+
+class OfferAccessibilityService : AccessibilityService() {
+
+    private lateinit var repository: OfferLogRepository
+    private var lastOfferFingerprint: String? = null
+    private var lastCaptureElapsedMs: Long = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        repository = OfferLogRepository(applicationContext)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        try {
+            if (event == null) return
+            val pkg = event.packageName?.toString() ?: return
+            if (pkg !in TARGET_PACKAGES) return
+
+            if (!isLoggingEnabled(applicationContext)) return
+
+            val root = rootInActiveWindow ?: return
+            val nodes = collectVisibleTextNodes(root)
+            if (nodes.isEmpty()) return
+
+            when (val result = LyftOfferParser.parse(nodes)) {
+                is ParseResult.Success -> {
+                    val offer = result.offer
+                    val fingerprint = buildFingerprint(offer)
+                    val now = SystemClock.elapsedRealtime()
+                    if (fingerprint == lastOfferFingerprint && (now - lastCaptureElapsedMs) < DEDUPE_WINDOW_MS) {
+                        return
+                    }
+                    lastOfferFingerprint = fingerprint
+                    lastCaptureElapsedMs = now
+                    repository.appendOffer(offer)
+                }
+                is ParseResult.Incomplete -> {
+                    if (isRawDebugEnabled(applicationContext)) {
+                        repository.appendRawDebug(result.reason, result.rawNodes)
+                    }
+                }
+                ParseResult.NotAnOffer -> Unit
+            }
+        } catch (_: Throwable) {
+            // Swallow unexpected UI tree / binder exceptions so the service never crash-loops mid-shift.
+        }
+    }
+
+    override fun onInterrupt() = Unit
+
+    private fun collectVisibleTextNodes(root: AccessibilityNodeInfo): List<String> {
+        val result = ArrayList<String>(48)
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+
+        while (stack.isNotEmpty() && result.size < MAX_NODES) {
+            val node = stack.removeLast()
+            val text = node.text?.toString()?.trim()
+            if (!text.isNullOrEmpty()) {
+                result.add(text)
+            } else {
+                val desc = node.contentDescription?.toString()?.trim()
+                if (!desc.isNullOrEmpty()) {
+                    result.add(desc)
+                }
+            }
+            for (i in node.childCount - 1 downTo 0) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        return result
+    }
+
+    private fun buildFingerprint(offer: OfferRecord): String {
+        return listOf(
+            offer.serviceTier,
+            "%.2f".format(offer.upfrontFare),
+            offer.pickupMinutes,
+            "%.1f".format(offer.pickupMiles),
+            offer.tripMinutes,
+            "%.1f".format(offer.tripMiles),
+            offer.pickupAddress,
+            offer.dropoffAddress
+        ).joinToString("|")
+    }
+
+    companion object {
+        private val TARGET_PACKAGES = setOf(
+            "com.lyft.android.driver"
+        )
+        private const val DEDUPE_WINDOW_MS = 25_000L
+        private const val MAX_NODES = 120
+
+        private const val PREFS_NAME = "rsocalc_prefs"
+        private const val KEY_LOGGING_ENABLED = "logging_enabled"
+        private const val KEY_RAW_DEBUG_ENABLED = "raw_debug_enabled"
+
+        fun isLoggingEnabled(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_LOGGING_ENABLED, true)
+        }
+
+        fun setLoggingEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_LOGGING_ENABLED, enabled)
+                .apply()
+        }
+
+        fun isRawDebugEnabled(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_RAW_DEBUG_ENABLED, false)
+        }
+
+        fun setRawDebugEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_RAW_DEBUG_ENABLED, enabled)
+                .apply()
+        }
+    }
+}

@@ -1,0 +1,48 @@
+package com.skidis.rsocalc.domain
+
+import java.time.Instant
+
+sealed interface PassengerRating {
+    data class Rated(val score: Double) : PassengerRating
+    data object New : PassengerRating
+    data object Unknown : PassengerRating
+
+    val displayValue: String
+        get() = when (this) {
+            is Rated -> "%.2f".format(score)
+            New -> "NEW"
+            Unknown -> ""
+        }
+}
+
+data class OfferRecord(
+    val id: String,
+    val capturedAtUtc: String = Instant.now().toString(),
+    val serviceTier: String,
+    val upfrontFare: Double,
+    val bonusAmount: Double = 0.0,
+    val bonusType: String? = null,
+    val pickupMinutes: Int,
+    val pickupMiles: Double,
+    val pickupAddress: String,
+    val tripMinutes: Int,
+    val tripMiles: Double,
+    val dropoffAddress: String,
+    val passengerRating: PassengerRating = PassengerRating.Unknown,
+    val isScheduled: Boolean = false,
+    val isRideSwitch: Boolean = false,
+    val rawNodes: List<String> = emptyList()
+) {
+    val totalMinutes: Int get() = pickupMinutes + tripMinutes
+    val totalMiles: Double get() = pickupMiles + tripMiles
+    val effectiveHourlyRate: Double
+        get() = if (totalMinutes > 0) (upfrontFare / totalMinutes) * 60.0 else 0.0
+    val dollarsPerTotalMile: Double
+        get() = if (totalMiles > 0.0) upfrontFare / totalMiles else 0.0
+}
+
+sealed interface ParseResult {
+    data class Success(val offer: OfferRecord) : ParseResult
+    data class Incomplete(val reason: String, val rawNodes: List<String>) : ParseResult
+    data object NotAnOffer : ParseResult
+}
