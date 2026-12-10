@@ -29,10 +29,12 @@ data class OfferRecord(
     val tripMiles: Double,
     val dropoffAddress: String,
     val passengerRating: PassengerRating = PassengerRating.Unknown,
+    val stopCount: Int = 0,
     val isScheduled: Boolean = false,
     val isRideSwitch: Boolean = false,
     val rawNodes: List<String> = emptyList()
 ) {
+    val hasStop: Boolean get() = stopCount > 0
     val totalMinutes: Int get() = pickupMinutes + tripMinutes
     val totalMiles: Double get() = pickupMiles + tripMiles
     val effectiveHourlyRate: Double

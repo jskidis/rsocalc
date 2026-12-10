@@ -3,6 +3,7 @@ package com.skidis.rsocalc.parser
 import com.skidis.rsocalc.domain.ParseResult
 import com.skidis.rsocalc.domain.PassengerRating
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +34,8 @@ class LyftOfferParserTest {
         assertEquals("Bonus", offer.bonusType)
         assertEquals(PassengerRating.Rated(4.95), offer.passengerRating)
         assertEquals("4.95", offer.passengerRating.displayValue)
+        assertEquals(0, offer.stopCount)
+        assertFalse(offer.hasStop)
         assertEquals(5, offer.pickupMinutes)
         assertEquals(1.8, offer.pickupMiles, 0.001)
         assertEquals("1234 Manchester Rd, Ballwin, MO", offer.pickupAddress)
@@ -112,6 +115,66 @@ class LyftOfferParserTest {
         val offer = (result as ParseResult.Success).offer
         assertEquals(PassengerRating.Unknown, offer.passengerRating)
         assertEquals("", offer.passengerRating.displayValue)
+    }
+
+    @Test
+    fun parsesOfferWithExplicitStopBadgeAndCombinedTripLeg() {
+        val nodes = listOf(
+            "Lyft",
+            "$13.50",
+            "1 stop",
+            "4.91",
+            "4 min (1.5 mi)",
+            "14000 Manchester Rd, Manchester, MO",
+            "19 min (9.8 mi)",
+            "200 S Brentwood Blvd, Clayton, MO",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue("Expected Success, got $result", result is ParseResult.Success)
+
+        val offer = (result as ParseResult.Success).offer
+        assertEquals(1, offer.stopCount)
+        assertTrue(offer.hasStop)
+        assertEquals(4, offer.pickupMinutes)
+        assertEquals(1.5, offer.pickupMiles, 0.001)
+        assertEquals(19, offer.tripMinutes)
+        assertEquals(9.8, offer.tripMiles, 0.001)
+        assertEquals("14000 Manchester Rd, Manchester, MO", offer.pickupAddress)
+        assertEquals("200 S Brentwood Blvd, Clayton, MO", offer.dropoffAddress)
+    }
+
+    @Test
+    fun parsesMultiStopOfferWithThreeSeparateTimeDistanceLegs() {
+        val nodes = listOf(
+            "Lyft",
+            "$16.25",
+            "1 stop",
+            "4.85",
+            "5 min (2.0 mi)",
+            "1000 Olive Blvd, Creve Coeur, MO",
+            "8 min (3.5 mi)",
+            "500 N Lindbergh Blvd, Creve Coeur, MO",
+            "11 min (6.2 mi)",
+            "8000 Forsyth Blvd, Clayton, MO",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue("Expected Success, got $result", result is ParseResult.Success)
+
+        val offer = (result as ParseResult.Success).offer
+        assertEquals(1, offer.stopCount)
+        assertTrue(offer.hasStop)
+        assertEquals(5, offer.pickupMinutes)
+        assertEquals(2.0, offer.pickupMiles, 0.001)
+        assertEquals("1000 Olive Blvd, Creve Coeur, MO", offer.pickupAddress)
+        assertEquals(19, offer.tripMinutes)
+        assertEquals(9.7, offer.tripMiles, 0.001)
+        assertEquals("8000 Forsyth Blvd, Clayton, MO", offer.dropoffAddress)
+        assertEquals(24, offer.totalMinutes)
+        assertEquals(11.7, offer.totalMiles, 0.001)
     }
 
     @Test
