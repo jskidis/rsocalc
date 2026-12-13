@@ -19,12 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.skidis.rsocalc.service.OfferAccessibilityService
 import com.skidis.rsocalc.service.OfferLogRepository
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,116 +72,132 @@ fun OfferLoggerScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "RSO Calc — Offer Logger",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = if (serviceEnabled) "Accessibility Service: ACTIVE" else "Accessibility Service: OFF",
-                    color = if (serviceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Button(
-                    onClick = {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Open Accessibility Settings")
-                }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Checkbox(
-                        checked = loggingEnabled,
-                        onCheckedChange = { checked ->
-                            loggingEnabled = checked
-                            OfferAccessibilityService.setLoggingEnabled(context, checked)
-                        }
-                    )
-                    Text("Log incoming ride request data")
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Checkbox(
-                        checked = rawDebugEnabled,
-                        onCheckedChange = { checked ->
-                            rawDebugEnabled = checked
-                            OfferAccessibilityService.setRawDebugEnabled(context, checked)
-                        }
-                    )
-                    Text("Save raw unparsed Lyft screen dumps (debug)")
-                }
-            }
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Button(
-                onClick = { shareTodayCsv(context, repository) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Export CSV ($offerCount)")
-            }
-            OutlinedButton(
-                onClick = { refreshState() },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Refresh")
-            }
-        }
-
-        Text(
-            text = "Today's Captured Offers ($offerCount)",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        if (recentRows.isEmpty()) {
+    Scaffold(
+        bottomBar = {
             Text(
-                text = "No offers logged yet today.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Build: ${BuildConfig.BUILD_TIME}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(vertical = 8.dp),
+                textAlign = TextAlign.Center
             )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(recentRows) { row ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = row,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "RSO Calc — Offer Logger",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (serviceEnabled) "Accessibility Service: ACTIVE" else "Accessibility Service: OFF",
+                        color = if (serviceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Accessibility Settings")
+                    }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Checkbox(
+                            checked = loggingEnabled,
+                            onCheckedChange = { checked ->
+                                loggingEnabled = checked
+                                OfferAccessibilityService.setLoggingEnabled(context, checked)
+                            }
                         )
+                        Text("Log incoming ride request data")
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Checkbox(
+                            checked = rawDebugEnabled,
+                            onCheckedChange = { checked ->
+                                rawDebugEnabled = checked
+                                OfferAccessibilityService.setRawDebugEnabled(context, checked)
+                            }
+                        )
+                        Text("Save raw unparsed Lyft screen dumps (debug)")
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { shareTodayCsv(context, repository) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Export CSV ($offerCount)")
+                }
+                OutlinedButton(
+                    onClick = { refreshState() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Refresh")
+                }
+            }
+
+            Text(
+                text = "Today's Captured Offers ($offerCount)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            if (recentRows.isEmpty()) {
+                Text(
+                    text = "No offers logged yet today.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(recentRows) { row ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = row,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
             }

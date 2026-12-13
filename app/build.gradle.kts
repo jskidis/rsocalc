@@ -1,5 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 plugins {
   alias(libs.plugins.android.application)
@@ -22,6 +24,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val buildTime = LocalDateTime.now()
+      .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
