@@ -12,7 +12,10 @@ class OfferLogRepository(private val context: Context) {
 
     private val lock = Any()
     private val logsDir: File
-        get() = File(context.filesDir, "offer_logs").apply { mkdirs() }
+        get() {
+            val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+            return File(baseDir, "offer_logs").apply { mkdirs() }
+        }
 
     private val dailyCsvFile: File
         get() {

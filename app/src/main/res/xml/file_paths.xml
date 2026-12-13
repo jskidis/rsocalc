@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+  <external-files-path
+    name="external_offer_logs"
+    path="offer_logs/" />
   <files-path
-    name="offer_logs"
+    name="internal_offer_logs"
     path="offer_logs/" />
 </paths>
