@@ -156,3 +156,6 @@ dependencies {
 }
 
 tasks.register("testClasses")
+tasks.matching { it.name.contains("BuildConfig") }.configureEach {
+  outputs.upToDateWhen { false }
+}
