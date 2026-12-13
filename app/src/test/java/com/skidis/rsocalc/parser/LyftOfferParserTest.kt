@@ -189,4 +189,62 @@ class LyftOfferParserTest {
         val result = LyftOfferParser.parse(nodes)
         assertEquals(ParseResult.NotAnOffer, result)
     }
+
+    @Test
+    fun `parses live Lyft Comfort offer with integer miles and decimal bonus`() {
+        val nodes = listOf(
+            "Reject ride", "$8.00", "Incl. $1.33 bonus", "$40.00/hr est. rate for this ride",
+            "5 min • 1 mi", "Chouteau & S 21st St, St Louis",
+            "7 min • 2.3 mi", "Manchester & Talmage, St Louis",
+            "Drop-off in 20% Turbo Zone", "Profile image of the rider", "Jacob", "Verified", "5.0",
+            "Comfort", "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        val offer = result.offer
+        assertEquals("Comfort", offer.serviceTier)
+        assertEquals(8.00, offer.upfrontFare, 0.001)
+        assertEquals(1.33, offer.bonusAmount, 0.001)
+        assertEquals("Bonus", offer.bonusType)
+        assertEquals(5, offer.pickupMinutes)
+        assertEquals(1.0, offer.pickupMiles, 0.001)
+        assertEquals("Chouteau & S 21st St, St Louis", offer.pickupAddress)
+        assertEquals(7, offer.tripMinutes)
+        assertEquals(2.3, offer.tripMiles, 0.001)
+        assertEquals("Manchester & Talmage, St Louis", offer.dropoffAddress)
+        assertEquals(PassengerRating.Rated(5.0), offer.passengerRating)
+    }
+
+    @Test
+    fun `parses live Lyft offer with New rider badge and whole-dollar bonus`() {
+        val nodes = listOf(
+            "Reject ride", "$10.05", "Incl. $1 bonus", "$35.47/hr est. rate for this ride",
+            "3 min • 0.5 mi", "Bellevue & Oakland, St Louis",
+            "14 min • 5.4 mi", "Buchanan & North and South, St Louis",
+            "MONETTA", "New", "Lyft", "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        val offer = result.offer
+        assertEquals("Lyft", offer.serviceTier)
+        assertEquals(10.05, offer.upfrontFare, 0.001)
+        assertEquals(1.00, offer.bonusAmount, 0.001)
+        assertEquals(PassengerRating.New, offer.passengerRating)
+    }
+
+    @Test
+    fun `parses live Lyft offer without bonus`() {
+        val nodes = listOf(
+            "Reject ride", "$10.15", "$38.06/hr est. rate for this ride",
+            "3 min • 0.8 mi", "Music Center Loop & Washington, St Louis",
+            "13 min • 6.4 mi", "Arco & Manchester, St Louis",
+            "Drop-off in 20% Turbo Zone", "Aigerim", "Verified", "5.0", "Lyft", "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        val offer = result.offer
+        assertEquals(10.15, offer.upfrontFare, 0.001)
+        assertEquals(0.0, offer.bonusAmount, 0.001)
+        assertEquals(null, offer.bonusType)
+    }
 }

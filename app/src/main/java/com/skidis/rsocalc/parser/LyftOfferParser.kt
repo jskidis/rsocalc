@@ -9,8 +9,9 @@ object LyftOfferParser {
 
     private val FARE_REGEX = Regex("""^\$(\d+(?:\.\d{1,2})?)$""")
     private val INLINE_FARE_REGEX = Regex("""\$(\d+(?:\.\d{1,2})?)""")
-    private val BONUS_REGEX = Regex("""^\+\$(\d+(?:\.\d{1,2})?)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
-    private val LEG_REGEX = Regex("""(\d+)\s*min\s*\((\d+(?:\.\d+)?)\s*mi\)""", RegexOption.IGNORE_CASE)
+    private val PLUS_BONUS_REGEX = Regex("""^\+\$(\d+(?:\.\d{1,2})?)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
+    private val INCL_BONUS_REGEX = Regex("""^Incl\.?\s+\$(\d+(?:\.\d{1,2})?)\s+(?:in\s+)?(.+)$""", RegexOption.IGNORE_CASE)
+    private val LEG_REGEX = Regex("""(\d+)\s*min\s*(?:\(|[•·\-/]\s*)(\d+(?:\.\d+)?)\s*mi\)?""", RegexOption.IGNORE_CASE)
     private val RATING_REGEX = Regex("""^([1-5]\.\d{1,2})$""")
     private val STOP_COUNT_REGEX = Regex("""\b(\d+)\s+stops?\b""", RegexOption.IGNORE_CASE)
     private val STREET_HINT_REGEX = Regex(
@@ -27,6 +28,7 @@ object LyftOfferParser {
     private val KNOWN_TIERS = listOf(
         "Lyft XL",
         "Extra Comfort",
+        "Comfort",
         "Lyft Black SUV",
         "Lyft Black",
         "Priority Pickup",
@@ -44,11 +46,11 @@ object LyftOfferParser {
                 it.contains("Tap to accept", ignoreCase = true) ||
                 it.contains("Slide to accept", ignoreCase = true)
         }
-        val legMatches = nodes.mapNotNull { node ->
+        val legMatches = nodes.mapIndexedNotNull { idx, node ->
             LEG_REGEX.find(node)?.let { match ->
                 val mins = match.groupValues[1].toIntOrNull()
                 val miles = match.groupValues[2].toDoubleOrNull()
-                if (mins != null && miles != null) Triple(node, mins, miles) else null
+                if (mins != null && miles != null) LegMatch(idx, node, mins, miles) else null
             }
         }
 
@@ -65,8 +67,8 @@ object LyftOfferParser {
 
         val pickupLeg = legMatches[0]
         val tripLegs = legMatches.drop(1)
-        val tripMinutes = tripLegs.sumOf { it.second }
-        val tripMiles = tripLegs.sumOf { it.third }
+        val tripMinutes = tripLegs.sumOf { it.minutes }
+        val tripMiles = tripLegs.sumOf { it.miles }
         val finalDropoffLeg = tripLegs.last()
 
         val serviceTier = extractServiceTier(nodes)
@@ -79,7 +81,7 @@ object LyftOfferParser {
                 it.contains("Switched ride", ignoreCase = true)
         }
 
-        val (pickupAddr, dropoffAddr) = extractAddresses(nodes, pickupLeg.first, finalDropoffLeg.first)
+        val (pickupAddr, dropoffAddr) = extractAddresses(nodes, pickupLeg.index, finalDropoffLeg.index)
 
         val record = OfferRecord(
             id = UUID.randomUUID().toString(),
@@ -87,8 +89,8 @@ object LyftOfferParser {
             upfrontFare = fare,
             bonusAmount = bonusAmount,
             bonusType = bonusType,
-            pickupMinutes = pickupLeg.second,
-            pickupMiles = pickupLeg.third,
+            pickupMinutes = pickupLeg.minutes,
+            pickupMiles = pickupLeg.miles,
             pickupAddress = pickupAddr,
             tripMinutes = tripMinutes,
             tripMiles = tripMiles,
@@ -103,6 +105,13 @@ object LyftOfferParser {
         return ParseResult.Success(record)
     }
 
+    private data class LegMatch(
+        val index: Int,
+        val rawText: String,
+        val minutes: Int,
+        val miles: Double
+    )
+
     private fun extractFare(nodes: List<String>): Double? {
         for (node in nodes) {
             if (node.startsWith("+")) continue
@@ -111,7 +120,13 @@ object LyftOfferParser {
             }
         }
         for (node in nodes) {
-            if (node.startsWith("+") || node.contains("bonus", ignoreCase = true) || node.contains("surge", ignoreCase = true)) {
+            if (
+                node.startsWith("+") ||
+                node.startsWith("Incl", ignoreCase = true) ||
+                node.contains("bonus", ignoreCase = true) ||
+                node.contains("surge", ignoreCase = true) ||
+                node.contains("/hr", ignoreCase = true)
+            ) {
                 continue
             }
             INLINE_FARE_REGEX.find(node)?.let { match ->
@@ -137,9 +152,19 @@ object LyftOfferParser {
 
     private fun extractBonus(nodes: List<String>): Pair<Double, String?> {
         for (node in nodes) {
-            BONUS_REGEX.matchEntire(node)?.let { match ->
+            PLUS_BONUS_REGEX.matchEntire(node)?.let { match ->
                 val amount = match.groupValues[1].toDoubleOrNull() ?: 0.0
                 val label = match.groupValues[2].trim().ifEmpty { "Bonus" }
+                return amount to label
+            }
+            INCL_BONUS_REGEX.matchEntire(node)?.let { match ->
+                val amount = match.groupValues[1].toDoubleOrNull() ?: 0.0
+                val rawLabel = match.groupValues[2].trim()
+                val label = if (rawLabel.equals("bonus", ignoreCase = true) || rawLabel.equals("bonuses", ignoreCase = true)) {
+                    "Bonus"
+                } else {
+                    rawLabel.ifEmpty { "Bonus" }
+                }
                 return amount to label
             }
         }
@@ -184,23 +209,22 @@ object LyftOfferParser {
 
     private fun extractAddresses(
         nodes: List<String>,
-        pickupLegText: String,
-        dropoffLegText: String
+        pickupLegIdx: Int,
+        dropoffLegIdx: Int
     ): Pair<String, String> {
-        val pickupIdx = nodes.indexOf(pickupLegText)
-        val dropoffIdx = nodes.lastIndexOf(dropoffLegText)
-
-        val pickupCandidates = if (pickupIdx >= 0) {
-            val secondLegIdx = nodes.indexOfFirst { it != pickupLegText && LEG_REGEX.containsMatchIn(it) }
-            val end = if (secondLegIdx > pickupIdx) secondLegIdx else minOf(nodes.size, pickupIdx + 4)
-            nodes.subList(pickupIdx + 1, end).filter { isAddressCandidate(it) }
+        val pickupCandidates = if (pickupLegIdx >= 0) {
+            val nextLegIdx = nodes.withIndex().indexOfFirst { (idx, text) ->
+                idx > pickupLegIdx && LEG_REGEX.containsMatchIn(text)
+            }
+            val end = if (nextLegIdx > pickupLegIdx) nextLegIdx else minOf(nodes.size, pickupLegIdx + 4)
+            nodes.subList(pickupLegIdx + 1, end).filter { isAddressCandidate(it) }
         } else {
             emptyList()
         }
 
-        val dropoffCandidates = if (dropoffIdx >= 0) {
-            val end = minOf(nodes.size, dropoffIdx + 4)
-            nodes.subList(dropoffIdx + 1, end).filter { isAddressCandidate(it) }
+        val dropoffCandidates = if (dropoffLegIdx >= 0) {
+            val end = minOf(nodes.size, dropoffLegIdx + 4)
+            nodes.subList(dropoffLegIdx + 1, end).filter { isAddressCandidate(it) }
         } else {
             emptyList()
         }
@@ -212,10 +236,23 @@ object LyftOfferParser {
 
     private fun isAddressCandidate(text: String): Boolean {
         if (text.length < 4) return false
-        if (text.equals("Accept", ignoreCase = true) || text.equals("Decline", ignoreCase = true)) return false
+        if (
+            text.equals("Accept", ignoreCase = true) ||
+            text.equals("Decline", ignoreCase = true) ||
+            text.equals("Reject ride", ignoreCase = true)
+        ) {
+            return false
+        }
         if (text.lowercase() in NEW_PASSENGER_BADGES) return false
         if (isStopBadge(text)) return false
-        if (FARE_REGEX.matches(text) || BONUS_REGEX.matches(text) || LEG_REGEX.containsMatchIn(text)) return false
+        if (
+            FARE_REGEX.matches(text) ||
+            PLUS_BONUS_REGEX.matches(text) ||
+            INCL_BONUS_REGEX.matches(text) ||
+            LEG_REGEX.containsMatchIn(text)
+        ) {
+            return false
+        }
         if (RATING_REGEX.matches(text)) return false
         if (KNOWN_TIERS.any { it.equals(text, ignoreCase = true) }) return false
         return STREET_HINT_REGEX.containsMatchIn(text) || text.contains(",")
