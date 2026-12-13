@@ -28,8 +28,7 @@ class OfferAccessibilityService : AccessibilityService() {
 
             if (!isLoggingEnabled(applicationContext)) return
 
-            val root = rootInActiveWindow ?: return
-            val nodes = collectVisibleTextNodes(root)
+            val nodes = collectAllLyftWindowNodes(event)
             if (nodes.isEmpty()) return
 
             when (val result = LyftOfferParser.parse(nodes)) {
@@ -46,10 +45,14 @@ class OfferAccessibilityService : AccessibilityService() {
                 }
                 is ParseResult.Incomplete -> {
                     if (isRawDebugEnabled(applicationContext)) {
-                        repository.appendRawDebug(result.reason, result.rawNodes)
+                        logRawIfChanged(result.reason, result.rawNodes)
                     }
                 }
-                ParseResult.NotAnOffer -> Unit
+                ParseResult.NotAnOffer -> {
+                    if (isRawDebugEnabled(applicationContext)) {
+                        logRawIfChanged("NotAnOffer", nodes)
+                    }
+                }
             }
         } catch (_: Throwable) {
             // Swallow unexpected UI tree / binder exceptions so the service never crash-loops mid-shift.
@@ -81,6 +84,34 @@ class OfferAccessibilityService : AccessibilityService() {
         return result
     }
 
+    private fun collectAllLyftWindowNodes(event: AccessibilityEvent): List<String> {
+        val combined = ArrayList<String>(64)
+        val seen = LinkedHashSet<String>()
+
+        fun appendFromRoot(root: AccessibilityNodeInfo?) {
+            if (root == null) return
+            val pkg = root.packageName?.toString()
+            if (pkg != null && pkg !in TARGET_PACKAGES) return
+            for (item in collectVisibleTextNodes(root)) {
+                if (seen.add(item)) {
+                    combined.add(item)
+                }
+            }
+        }
+
+        windows?.forEach { window ->
+            appendFromRoot(window.root)
+        }
+
+        if (combined.isEmpty()) {
+            appendFromRoot(rootInActiveWindow)
+        }
+        if (combined.isEmpty()) {
+            appendFromRoot(event.source)
+        }
+
+        return combined
+    }
     private fun buildFingerprint(offer: OfferRecord): String {
         return listOf(
             offer.serviceTier,
@@ -92,6 +123,16 @@ class OfferAccessibilityService : AccessibilityService() {
             offer.pickupAddress,
             offer.dropoffAddress
         ).joinToString("|")
+    }
+
+    private var lastRawDebugSignature: String? = null
+
+    private fun logRawIfChanged(reason: String, nodes: List<String>) {
+        if (nodes.isEmpty()) return
+        val signature = "$reason|${nodes.joinToString("|")}"
+        if (signature == lastRawDebugSignature) return
+        lastRawDebugSignature = signature
+        repository.appendRawDebug(reason, nodes)
     }
 
     companion object {
