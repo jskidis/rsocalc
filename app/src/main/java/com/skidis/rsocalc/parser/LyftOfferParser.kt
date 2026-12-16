@@ -123,28 +123,27 @@ object LyftOfferParser {
     }
 
     private fun extractFare(nodes: List<String>): Double? {
-        for (node in nodes) {
-            if (node.startsWith("+")) continue
-            FARE_REGEX.matchEntire(node)?.let { match ->
-                return match.groupValues[1].toDoubleOrNull()
+
+        fun fareMatch(): Double? {
+            return nodes.firstNotNullOfOrNull { node ->
+                FARE_REGEX.matchEntire(node)?.groupValues?.get(1)?.toDoubleOrNull()
             }
         }
-        for (node in nodes) {
-            if (
+
+        fun inlineFareMatch(): Double? {
+            return nodes.asSequence().filterNot { node ->
                 node.startsWith("+") ||
-                node.startsWith("Incl", ignoreCase = true) ||
-                node.contains("bonus", ignoreCase = true) ||
-                node.contains("surge", ignoreCase = true) ||
-                node.contains("Challenge", ignoreCase = true) ||
-                node.contains("/hr", ignoreCase = true)
-            ) {
-                continue
-            }
-            INLINE_FARE_REGEX.find(node)?.let { match ->
-                return match.groupValues[1].toDoubleOrNull()
-            }
+                    node.startsWith("Incl", ignoreCase = true) ||
+                    node.contains("bonus", ignoreCase = true) ||
+                    node.contains("surge", ignoreCase = true) ||
+                    node.contains("Challenge", ignoreCase = true) ||
+                    node.contains("/hr", ignoreCase = true)
+                }.firstNotNullOfOrNull { node ->
+                    INLINE_FARE_REGEX.find(node)?.groupValues?.get(1)?.toDoubleOrNull()
+                }
         }
-        return null
+
+        return fareMatch() ?: inlineFareMatch()
     }
 
     private fun extractServiceTier(nodes: List<String>): String {
