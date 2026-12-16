@@ -12,6 +12,8 @@ object LyftOfferParser {
     private val PLUS_BONUS_REGEX = Regex("""^\+\$(\d+(?:\.\d{1,2})?)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
     private val INCL_BONUS_REGEX = Regex("""^Incl\.?\s+\$(\d+(?:\.\d{1,2})?)\s+(?:in\s+)?(.+)$""", RegexOption.IGNORE_CASE)
     private val LEG_REGEX = Regex("""(\d+)\s*min\s*(?:\(|[•·\-/]\s*)(\d+(?:\.\d+)?)\s*mi\)?""", RegexOption.IGNORE_CASE)
+    private val NAV_STEP_DISTANCE_REGEX = Regex("""^\d+(?:\.\d+)?\s*(?:mi|ft)$""", RegexOption.IGNORE_CASE)
+    private val AVAILABLE_RIDES_REGEX = Regex("""^\d+\s+available\s+rides?$""", RegexOption.IGNORE_CASE)
     private val RATING_REGEX = Regex("""^([1-5]\.\d{1,2})$""")
     private val STOP_COUNT_REGEX = Regex("""\b(\d+)\s+stops?\b""", RegexOption.IGNORE_CASE)
     private val STREET_HINT_REGEX = Regex(
@@ -41,21 +43,24 @@ object LyftOfferParser {
         val nodes = rawNodes.map { it.trim() }.filter { it.isNotEmpty() }
         if (nodes.isEmpty()) return ParseResult.NotAnOffer
 
-        val hasAcceptCue = nodes.any {
+        val hasOfferActionCue = nodes.any {
             it.equals("Accept", ignoreCase = true) ||
+                it.equals("Reject ride", ignoreCase = true) ||
                 it.contains("Tap to accept", ignoreCase = true) ||
-                it.contains("Slide to accept", ignoreCase = true)
+                it.contains("Slide to accept", ignoreCase = true) ||
+                it.contains("/hr est. rate", ignoreCase = true)
         }
+
+        if (!hasOfferActionCue) {
+            return ParseResult.NotAnOffer
+        }
+
         val legMatches = nodes.mapIndexedNotNull { idx, node ->
             LEG_REGEX.find(node)?.let { match ->
                 val mins = match.groupValues[1].toIntOrNull()
                 val miles = match.groupValues[2].toDoubleOrNull()
                 if (mins != null && miles != null) LegMatch(idx, node, mins, miles) else null
             }
-        }
-
-        if (!hasAcceptCue && legMatches.size < 2) {
-            return ParseResult.NotAnOffer
         }
 
         val fare = extractFare(nodes)
@@ -125,6 +130,7 @@ object LyftOfferParser {
                 node.startsWith("Incl", ignoreCase = true) ||
                 node.contains("bonus", ignoreCase = true) ||
                 node.contains("surge", ignoreCase = true) ||
+                node.contains("Challenge", ignoreCase = true) ||
                 node.contains("/hr", ignoreCase = true)
             ) {
                 continue
@@ -236,6 +242,7 @@ object LyftOfferParser {
 
     private fun isAddressCandidate(text: String): Boolean {
         if (text.length < 4) return false
+        if (NAV_STEP_DISTANCE_REGEX.matches(text) || AVAILABLE_RIDES_REGEX.matches(text)) return false
         if (
             text.equals("Accept", ignoreCase = true) ||
             text.equals("Decline", ignoreCase = true) ||

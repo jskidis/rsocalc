@@ -12,8 +12,7 @@ import com.skidis.rsocalc.parser.LyftOfferParser
 class OfferAccessibilityService : AccessibilityService() {
 
     private lateinit var repository: OfferLogRepository
-    private var lastOfferFingerprint: String? = null
-    private var lastCaptureElapsedMs: Long = 0L
+    private val recentFingerprints = LinkedHashMap<String, Long>()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -36,11 +35,11 @@ class OfferAccessibilityService : AccessibilityService() {
                     val offer = result.offer
                     val fingerprint = buildFingerprint(offer)
                     val now = SystemClock.elapsedRealtime()
-                    if (fingerprint == lastOfferFingerprint && (now - lastCaptureElapsedMs) < DEDUPE_WINDOW_MS) {
+                    recentFingerprints.entries.removeIf { (_, ts) -> (now - ts) > DEDUPE_WINDOW_MS }
+                    if (fingerprint in recentFingerprints) {
                         return
                     }
-                    lastOfferFingerprint = fingerprint
-                    lastCaptureElapsedMs = now
+                    recentFingerprints[fingerprint] = now
                     repository.appendOffer(offer)
                 }
                 is ParseResult.Incomplete -> {
@@ -113,15 +112,14 @@ class OfferAccessibilityService : AccessibilityService() {
         return combined
     }
     private fun buildFingerprint(offer: OfferRecord): String {
+        val stableAddress = offer.pickupAddress.takeIf { it != "Unknown Pickup" }
+            ?: offer.dropoffAddress
         return listOf(
             offer.serviceTier,
             "%.2f".format(offer.upfrontFare),
-            offer.pickupMinutes,
-            "%.1f".format(offer.pickupMiles),
-            offer.tripMinutes,
-            "%.1f".format(offer.tripMiles),
-            offer.pickupAddress,
-            offer.dropoffAddress
+            "%.2f".format(offer.bonusAmount),
+            offer.passengerRating.displayValue,
+            stableAddress
         ).joinToString("|")
     }
 
@@ -139,7 +137,7 @@ class OfferAccessibilityService : AccessibilityService() {
         private val TARGET_PACKAGES = setOf(
             "com.lyft.android.driver"
         )
-        private const val DEDUPE_WINDOW_MS = 25_000L
+        private const val DEDUPE_WINDOW_MS = 45_000L
         private const val MAX_NODES = 120
 
         private const val PREFS_NAME = "rsocalc_prefs"
