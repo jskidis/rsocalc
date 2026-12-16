@@ -247,4 +247,187 @@ class LyftOfferParserTest {
         assertEquals(0.0, offer.bonusAmount, 0.001)
         assertEquals(null, offer.bonusType)
     }
+
+    @Test
+    fun `parses embedded service tier when no exact tier badge exists`() {
+        val nodes = listOf(
+            "Extra Comfort • Verified",
+            "$18.50",
+            "5 min • 1.8 mi",
+            "14 min • 6.2 mi",
+            "4.95",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        assertEquals("Extra Comfort", (result as ParseResult.Success).offer.serviceTier)
+    }
+
+    @Test
+    fun `prefers exact service tier node over partial tier text in another node`() {
+        val nodes = listOf(
+            "Extra Comfort eligible area",
+            "Comfort",
+            "$14.20",
+            "4 min • 1.1 mi",
+            "12 min • 4.5 mi",
+            "5.00",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        assertEquals("Comfort", (result as ParseResult.Success).offer.serviceTier)
+    }
+
+    @Test
+    fun `ignores Lyft Driver window label when matching partial service tier`() {
+        val nodes = listOf(
+            "Lyft Driver",
+            "Priority Pickup • +$2.00",
+            "$12.00",
+            "3 min • 0.8 mi",
+            "10 min • 3.4 mi",
+            "4.90",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        assertEquals("Priority Pickup", (result as ParseResult.Success).offer.serviceTier)
+    }
+
+    @Test
+    fun `ignores stop keywords in strings longer than 32 characters`() {
+        val nodes = listOf(
+            "Lyft",
+            "$11.00",
+            "4 min • 1.2 mi",
+            "123 Main St, includes stop note for gate",
+            "11 min • 4.0 mi",
+            "456 Oak Ave, St Louis",
+            "4.95",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+        assertEquals(0, offer.stopCount)
+        assertEquals("123 Main St, includes stop note for gate", offer.pickupAddress)
+    }
+
+    @Test
+    fun `ignores active navigation combined with planner challenge and scheduled ride`() {
+        val nodes = listOf(
+            "12 min • 4.7 mi",
+            "Drop off Shalonda",
+            "$26 Challenge",
+            "18 / 52",
+            "SUGGESTED SCHEDULED RIDE",
+            "16 min • 10.3 mi",
+            "5:10 PM",
+            "6:00 PM"
+        )
+
+        assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
+    }
+
+    @Test
+    fun `returns Incomplete when offer cue exists without upfront fare`() {
+        val nodes = listOf(
+            "Lyft",
+            "4 min • 1.2 mi",
+            "10 min • 3.5 mi",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Incomplete)
+        assertEquals("Missing upfront fare", (result as ParseResult.Incomplete).reason)
+    }
+
+    @Test
+    fun `returns Incomplete when fewer than two time-distance legs are present`() {
+        val nodes = listOf(
+            "Lyft",
+            "$12.00",
+            "4 min • 1.2 mi",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Incomplete)
+    }
+
+    @Test
+    fun `filters nav step distances and Ride Finder counts from addresses`() {
+        val nodes = listOf(
+            "Lyft",
+            "$14.00",
+            "3 min • 0.8 mi",
+            "0.2 mi",
+            "400 ft",
+            "1000 Market St, St Louis",
+            "15 min • 6.5 mi",
+            "3 available rides",
+            "4500 Lindell Blvd, St Louis",
+            "Accept"
+        )
+
+        val offer = (LyftOfferParser.parse(nodes) as ParseResult.Success).offer
+        assertEquals("1000 Market St, St Louis", offer.pickupAddress)
+        assertEquals("4500 Lindell Blvd, St Louis", offer.dropoffAddress)
+    }
+
+    @Test
+    fun `prefers plus bonus over incl bonus and preserves custom label`() {
+        val plusAndIncl = listOf(
+            "Lyft",
+            "$15.00",
+            "Incl. $1.00 bonus",
+            "+$3.00 Turbo",
+            "4 min • 1.0 mi",
+            "12 min • 5.0 mi",
+            "Accept"
+        )
+
+        val offer = (LyftOfferParser.parse(plusAndIncl) as ParseResult.Success).offer
+        assertEquals(3.00, offer.bonusAmount, 0.001)
+        assertEquals("Turbo", offer.bonusType)
+    }
+
+    @Test
+    fun `extracts inline fare while ignoring hourly rate and challenge amounts`() {
+        val nodes = listOf(
+            "Lyft",
+            "$26 Challenge",
+            "$42.00/hr est. rate",
+            "Upfront pay: $13.75",
+            "4 min • 1.1 mi",
+            "11 min • 4.2 mi",
+            "Accept"
+        )
+
+        val offer = (LyftOfferParser.parse(nodes) as ParseResult.Success).offer
+        assertEquals(13.75, offer.upfrontFare, 0.001)
+    }
+
+    @Test
+    fun `sets isRideSwitch and defaults missing tier and addresses`() {
+        val nodes = listOf(
+            "Ride switch",
+            "$11.50",
+            "4 min • 1.2 mi",
+            "10 min • 3.8 mi",
+            "Accept"
+        )
+
+        val offer = (LyftOfferParser.parse(nodes) as ParseResult.Success).offer
+        assertTrue(offer.isRideSwitch)
+        assertEquals("Lyft", offer.serviceTier)
+        assertEquals("Unknown Pickup", offer.pickupAddress)
+        assertEquals("Unknown Dropoff", offer.dropoffAddress)
+    }
 }

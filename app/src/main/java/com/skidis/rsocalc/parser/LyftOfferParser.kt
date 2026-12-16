@@ -148,19 +148,22 @@ object LyftOfferParser {
     }
 
     private fun extractServiceTier(nodes: List<String>): String {
-        // find extract matches
-        for (tier in KNOWN_TIERS) {
-            if (nodes.any { it.equals(tier, ignoreCase = true) }) {
-                return tier
+        fun findExactMatch(): String? {
+            return KNOWN_TIERS.firstOrNull { tier ->
+                nodes.any { it.equals(tier, ignoreCase = true) }
             }
         }
-        // find partial matches, excluding any with Lyft Driver
-        for (tier in KNOWN_TIERS) {
-            if (nodes.any { it.contains(tier, ignoreCase = true) && !it.contains("Lyft Driver", ignoreCase = true) }) {
-                return tier
+
+        fun findPartialMatch(): String? {
+            return KNOWN_TIERS.firstOrNull { tier ->
+                nodes.any {
+                    it.contains(tier, ignoreCase = true) &&
+                        !it.contains("Lyft Driver", ignoreCase = true)
+                }
             }
         }
-        return "Lyft"
+
+        return findExactMatch() ?: findPartialMatch() ?: "Lyft"
     }
 
     private fun extractBonus(nodes: List<String>): Pair<Double, String?> {
