@@ -5,6 +5,7 @@ import com.skidis.rsocalc.domain.OfferRecord
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -17,17 +18,18 @@ class OfferLogRepository(private val context: Context) {
             return File(baseDir, "offer_logs").apply { mkdirs() }
         }
 
+    private val workingDateString: String
+        get() = currentWorkingDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
+
     private val dailyCsvFile: File
-        get() {
-            val dateStr = LocalDate.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_LOCAL_DATE)
-            return File(logsDir, "lyft_offers_$dateStr.csv")
-        }
+        get() = File(logsDir, "lyft_offers_$workingDateString.csv")
 
     private val rawDumpFile: File
-        get() {
-            val dateStr = LocalDate.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_LOCAL_DATE)
-            return File(logsDir, "lyft_raw_nodes_$dateStr.jsonl")
-        }
+        get() = File(logsDir, "lyft_raw_nodes_$workingDateString.jsonl")
+
+    fun currentWorkingDate(
+        now: LocalDateTime = LocalDateTime.now(ZoneId.systemDefault())
+    ): LocalDate = now.minusHours(WORK_DAY_CUTOFF_HOUR).toLocalDate()
 
     fun appendOffer(offer: OfferRecord) {
         synchronized(lock) {
@@ -116,6 +118,8 @@ class OfferLogRepository(private val context: Context) {
     }
 
     companion object {
+        private const val WORK_DAY_CUTOFF_HOUR = 5L
+
         private const val CSV_HEADER =
             "id,captured_at_utc,service_tier,upfront_fare,bonus_amount,bonus_type," +
                 "pickup_min,pickup_mi,pickup_address,trip_min,trip_mi,dropoff_address," +
