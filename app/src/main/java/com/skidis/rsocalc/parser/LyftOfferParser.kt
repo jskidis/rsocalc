@@ -41,7 +41,9 @@ object LyftOfferParser {
 
     fun parse(rawNodes: List<String>): ParseResult {
         val nodes = rawNodes.map { it.trim() }.filter { it.isNotEmpty() }
-        if (nodes.isEmpty() || !hasOfferActionCue(nodes)) return ParseResult.NotAnOffer
+        if (nodes.isEmpty() || isRideFinderCard(nodes) || !hasOfferActionCue(nodes)) {
+            return ParseResult.NotAnOffer
+        }
 
         val fare = extractFare(nodes)
         val legMatches = nodes.mapIndexedNotNull { idx, node ->
@@ -120,6 +122,12 @@ object LyftOfferParser {
             it.contains("Tap to accept", ignoreCase = true) ||
             it.contains("Slide to accept", ignoreCase = true) ||
             it.contains("/hr est. rate", ignoreCase = true)
+    }
+
+    private fun isRideFinderCard(nodes: List<String>): Boolean = nodes.any {
+        it.equals("Request match", ignoreCase = true) ||
+            it.contains("You've viewed all new rides", ignoreCase = true) ||
+            it.contains("Select a ride on the map to review", ignoreCase = true)
     }
 
     private fun extractFare(nodes: List<String>): Double? {

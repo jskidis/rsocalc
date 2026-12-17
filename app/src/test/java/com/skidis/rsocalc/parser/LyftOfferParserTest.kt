@@ -430,4 +430,24 @@ class LyftOfferParserTest {
         assertEquals("Unknown Pickup", offer.pickupAddress)
         assertEquals("Unknown Dropoff", offer.dropoffAddress)
     }
+
+    @Test
+    fun `ignores Ride Finder Request match cards`() {
+        val nodes = listOf(
+            "Aldine & Bishop Pl Scott, St Louis",
+            "Drop-off in busy area",
+            "Rider is usually ready at pickup",
+            "Leeann",
+            "4.9",
+            "Lyft",
+            "Request match",
+            "You've viewed all new rides",
+            "$22.04",
+            "Incl. $5.09 in bonuses",
+            "$55.10/hr est. rate for this ride",
+            "Close"
+        )
+
+        assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
+    }
 }
