@@ -1,6 +1,9 @@
 package com.skidis.rsocalc.domain
 
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 sealed interface PassengerRating {
     data class Rated(val score: Double) : PassengerRating
@@ -17,7 +20,8 @@ sealed interface PassengerRating {
 
 data class OfferRecord(
     val id: String,
-    val capturedAtUtc: String = Instant.now().toString(),
+    val capturedAt: String = OffsetDateTime.now(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
     val serviceTier: String,
     val upfrontFare: Double,
     val bonusAmount: Double = 0.0,

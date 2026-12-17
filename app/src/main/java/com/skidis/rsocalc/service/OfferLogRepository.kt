@@ -3,9 +3,9 @@ package com.skidis.rsocalc.service
 import android.content.Context
 import com.skidis.rsocalc.domain.OfferRecord
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -21,26 +21,36 @@ class OfferLogRepository(private val context: Context) {
     private val workingDateString: String
         get() = currentWorkingDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
 
+    private fun csvFileFor(workDay: String): File =
+        File(logsDir, "lyft_offers_$workDay.csv")
+
+    private fun rawDumpFileFor(workDay: String): File =
+        File(logsDir, "lyft_raw_nodes_$workDay.jsonl")
+
     private val dailyCsvFile: File
-        get() = File(logsDir, "lyft_offers_$workingDateString.csv")
+        get() = csvFileFor(workingDateString)
 
     private val rawDumpFile: File
-        get() = File(logsDir, "lyft_raw_nodes_$workingDateString.jsonl")
+        get() = rawDumpFileFor(workingDateString)
 
     fun currentWorkingDate(
         now: LocalDateTime = LocalDateTime.now(ZoneId.systemDefault())
     ): LocalDate = now.minusHours(WORK_DAY_CUTOFF_HOUR).toLocalDate()
 
+    private fun currentLocalTimestamp(): String =
+        OffsetDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+
     fun appendOffer(offer: OfferRecord) {
         synchronized(lock) {
-            val file = dailyCsvFile
+            val workDay = workingDateString
+            val file = csvFileFor(workDay)
             val writeHeader = !file.exists() || file.length() == 0L
             file.appendText(
                 buildString {
                     if (writeHeader) {
                         appendLine(CSV_HEADER)
                     }
-                    appendLine(offer.toCsvRow())
+                    appendLine(offer.toCsvRow(workDay))
                 }
             )
         }
@@ -48,9 +58,11 @@ class OfferLogRepository(private val context: Context) {
 
     fun appendRawDebug(reason: String, nodes: List<String>) {
         synchronized(lock) {
+            val workDay = workingDateString
+            val ts = currentLocalTimestamp()
             val escapedNodes = nodes.joinToString(",") { "\"${escapeJson(it)}\"" }
-            val line = "{\"ts\":\"${Instant.now()}\",\"reason\":\"${escapeJson(reason)}\",\"nodes\":[$escapedNodes]}"
-            rawDumpFile.appendText(line + "\n")
+            val line = "{\"ts\":\"$ts\",\"work_day\":\"$workDay\",\"reason\":\"${escapeJson(reason)}\",\"nodes\":[$escapedNodes]}"
+            rawDumpFileFor(workDay).appendText(line + "\n")
         }
     }
 
@@ -75,10 +87,11 @@ class OfferLogRepository(private val context: Context) {
         }
     }
 
-    private fun OfferRecord.toCsvRow(): String {
+    private fun OfferRecord.toCsvRow(workDay: String): String {
         return listOf(
             id,
-            capturedAtUtc,
+            capturedAt,
+            workDay,
             serviceTier,
             "%.2f".format(upfrontFare),
             "%.2f".format(bonusAmount),
@@ -121,7 +134,7 @@ class OfferLogRepository(private val context: Context) {
         private const val WORK_DAY_CUTOFF_HOUR = 5L
 
         private const val CSV_HEADER =
-            "id,captured_at_utc,service_tier,upfront_fare,bonus_amount,bonus_type," +
+            "id,captured_at_local,work_day,service_tier,upfront_fare,bonus_amount,bonus_type," +
                 "pickup_min,pickup_mi,pickup_address,trip_min,trip_mi,dropoff_address," +
                 "total_min,total_mi,eff_hourly_rate,dollars_per_total_mi," +
                 "passenger_rating,stop_count,is_scheduled,is_ride_switch"
