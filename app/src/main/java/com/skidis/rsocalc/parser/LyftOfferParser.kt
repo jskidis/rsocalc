@@ -71,18 +71,26 @@ object LyftOfferParser {
     }
 
     private fun sliceOfferCardNodes(nodes: List<String>): List<String> {
-        // Queued offers append active-ride telemetry right after the "Add" button.
-        val addIdx = nodes.indexOfFirst { it.equals("Add", ignoreCase = true) }
-        if (addIdx > 0) {
-            return nodes.subList(0, addIdx)
-        }
+        // Frame 1 on queued offers places active-ride nav nodes ABOVE "Reject ride".
+        val startIdx = nodes.indexOfFirst {
+            it.equals("Reject ride", ignoreCase = true) ||
+                it.equals("Add to queue", ignoreCase = true)
+        }.let { if (it >= 0) it else 0 }
 
-        val activeRideIdx = nodes.indexOfFirst { node ->
-            node.startsWith("Drop off ", ignoreCase = true) ||
-                node.startsWith("Pick up ", ignoreCase = true) ||
-                node.equals("Navigation in Android Auto", ignoreCase = true)
+        val fromStart = nodes.subList(startIdx, nodes.size)
+
+        // Queued offers append active-ride telemetry right after the "Add" button.
+        val addIdx = fromStart.indexOfFirst { it.equals("Add", ignoreCase = true) }
+        return if (addIdx > 0) {
+            fromStart.subList(0, addIdx)
+        } else {
+            val activeRideIdx = fromStart.indexOfFirst { node ->
+                node.startsWith("Drop off ", ignoreCase = true) ||
+                    node.startsWith("Pick up ", ignoreCase = true) ||
+                    node.equals("Navigation in Android Auto", ignoreCase = true)
+            }
+            if (activeRideIdx > 0) fromStart.subList(0, activeRideIdx) else fromStart
         }
-        return if (activeRideIdx > 0) nodes.subList(0, activeRideIdx) else nodes
     }
 
     private fun parseValid(

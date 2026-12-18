@@ -450,4 +450,121 @@ class LyftOfferParserTest {
 
         assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
     }
+
+    @Test
+    fun `queued offer with active ride above and below parses identically`() {
+        val frame1ActiveAbove = listOf(
+            "1 min • 0.6 mi",
+            "Drop off Michael",
+            "0",
+            "Navigation in Android Auto",
+            "Bailout button",
+            "Maneuver icon",
+            "0.6 mi",
+            "100 N Kingshighway Blvd",
+            "Emergency map button",
+            "Reject ride",
+            "Add to queue",
+            "$14.09",
+            "Incl. $1.28 bonus",
+            "$52.83/hr est. rate for this ride",
+            "3 min • 0.7 mi",
+            "McPherson & N Euclid, St Louis",
+            "13 min • 5.3 mi",
+            "S Jefferson & Shenandoah, St Louis",
+            "Richard",
+            "Verified",
+            "5.0",
+            "Lyft",
+            "Add",
+            "Report realtime feedback"
+        )
+
+        val frame2ActiveBelow = listOf(
+            "Reject ride",
+            "Add to queue",
+            "$14.09",
+            "Incl. $1.28 bonus",
+            "$52.83/hr est. rate for this ride",
+            "3 min • 0.7 mi",
+            "McPherson & N Euclid, St Louis",
+            "13 min • 5.3 mi",
+            "S Jefferson & Shenandoah, St Louis",
+            "Richard",
+            "Verified",
+            "5.0",
+            "Lyft",
+            "Add",
+            "1 min • 0.6 mi",
+            "Drop off Michael",
+            "0",
+            "Navigation in Android Auto",
+            "Bailout button",
+            "Maneuver icon",
+            "0.6 mi",
+            "100 N Kingshighway Blvd",
+            "Emergency map button",
+            "Report realtime feedback"
+        )
+
+        val res1 = LyftOfferParser.parse(frame1ActiveAbove)
+        val res2 = LyftOfferParser.parse(frame2ActiveBelow)
+        assertTrue(res1 is ParseResult.Success)
+        assertTrue(res2 is ParseResult.Success)
+
+        val offer1 = (res1 as ParseResult.Success).offer
+        val offer2 = (res2 as ParseResult.Success).offer
+
+        // Verify neither frame leaked the active ride ("100 N Kingshighway Blvd", 1 min / 0.6 mi)
+        assertEquals("McPherson & N Euclid, St Louis", offer1.pickupAddress)
+        assertEquals("S Jefferson & Shenandoah, St Louis", offer1.dropoffAddress)
+        assertEquals(3, offer1.pickupMinutes)
+        assertEquals(0.7, offer1.pickupMiles, 0.01)
+        assertEquals(13, offer1.tripMinutes)
+        assertEquals(5.3, offer1.tripMiles, 0.01)
+        assertEquals(0, offer1.stopCount)
+
+        // Verify both frames produce identical offer fields so deduplication collapses them
+        assertEquals(offer1.upfrontFare, offer2.upfrontFare, 0.001)
+        assertEquals(offer1.pickupAddress, offer2.pickupAddress)
+        assertEquals(offer1.dropoffAddress, offer2.dropoffAddress)
+        assertEquals(offer1.pickupMinutes, offer2.pickupMinutes)
+        assertEquals(offer1.pickupMiles, offer2.pickupMiles, 0.01)
+        assertEquals(offer1.tripMinutes, offer2.tripMinutes)
+        assertEquals(offer1.tripMiles, offer2.tripMiles, 0.01)
+        assertEquals(offer1.stopCount, offer2.stopCount)
+    }
+
+    @Test
+    fun `queued offer trims head starting at Add to queue when Reject ride is absent`() {
+        val nodes = listOf(
+            "2 min • 1.3 mi",
+            "Drop off Savion",
+            "Navigation in Android Auto",
+            "13818 Rider Trail N",
+            "Add to queue",
+            "$22.12",
+            "$60.32/hr est. rate for this ride",
+            "2 min • 0.2 mi",
+            "Rider Trl N, Earth City",
+            "20 min • 14.3 mi",
+            "Maurer & Normandale, St Louis",
+            "Mario",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("Rider Trl N, Earth City", offer.pickupAddress)
+        assertEquals("Maurer & Normandale, St Louis", offer.dropoffAddress)
+        assertEquals(2, offer.pickupMinutes)
+        assertEquals(0.2, offer.pickupMiles, 0.01)
+        assertEquals(20, offer.tripMinutes)
+        assertEquals(14.3, offer.tripMiles, 0.01)
+        assertEquals(0, offer.stopCount)
+    }
 }
