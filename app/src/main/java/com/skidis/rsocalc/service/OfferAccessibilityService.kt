@@ -41,6 +41,9 @@ class OfferAccessibilityService : AccessibilityService() {
                     }
                     recentFingerprints[fingerprint] = now
                     repository.appendOffer(offer)
+//                    if (isRawDebugEnabled(applicationContext)) {
+//                        logRawIfChanged("Success", nodes)
+//                    }
                 }
                 is ParseResult.Incomplete -> {
                     if (isRawDebugEnabled(applicationContext)) {

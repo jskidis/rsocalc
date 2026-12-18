@@ -45,8 +45,9 @@ object LyftOfferParser {
             return ParseResult.NotAnOffer
         }
 
-        val fare = extractFare(nodes)
-        val legMatches = nodes.mapIndexedNotNull { idx, node ->
+        val offerNodes = sliceOfferCardNodes(nodes)
+        val fare = extractFare(offerNodes) ?: extractFare(nodes)
+        val legMatches = offerNodes.mapIndexedNotNull { idx, node ->
             LEG_REGEX.find(node)?.let { match ->
                 val mins = match.groupValues[1].toIntOrNull()
                 val miles = match.groupValues[2].toDoubleOrNull()
@@ -54,38 +55,63 @@ object LyftOfferParser {
             }
         }
 
-        return if (fare == null) {
-            ParseResult.Incomplete("Missing upfront fare", nodes)
-        }
-        else if (legMatches.size < 2) {
-            ParseResult.Incomplete("Expected at least 2 time/distance legs, found ${legMatches.size}", nodes)
-        }
-        else {
-            parseValid(nodes, legMatches, fare)
+        return when {
+            fare == null -> ParseResult.Incomplete("Missing upfront fare", nodes)
+            legMatches.size < 2 -> ParseResult.Incomplete(
+                "Expected at least 2 time/distance legs, found ${legMatches.size}",
+                nodes
+            )
+            else -> parseValid(
+                fullNodes = nodes,
+                offerNodes = offerNodes,
+                legMatches = legMatches,
+                fare = fare
+            )
         }
     }
 
-    private fun parseValid(nodes: List<String>, legMatches: List<LegMatch>, fare: Double): ParseResult {
+    private fun sliceOfferCardNodes(nodes: List<String>): List<String> {
+        // Queued offers append active-ride telemetry right after the "Add" button.
+        val addIdx = nodes.indexOfFirst { it.equals("Add", ignoreCase = true) }
+        if (addIdx > 0) {
+            return nodes.subList(0, addIdx)
+        }
+
+        val activeRideIdx = nodes.indexOfFirst { node ->
+            node.startsWith("Drop off ", ignoreCase = true) ||
+                node.startsWith("Pick up ", ignoreCase = true) ||
+                node.equals("Navigation in Android Auto", ignoreCase = true)
+        }
+        return if (activeRideIdx > 0) nodes.subList(0, activeRideIdx) else nodes
+    }
+
+    private fun parseValid(
+        fullNodes: List<String>,
+        offerNodes: List<String>,
+        legMatches: List<LegMatch>,
+        fare: Double
+    ): ParseResult {
         val pickupLeg = legMatches[0]
         val tripLegs = legMatches.drop(1)
         val tripMinutes = tripLegs.sumOf { it.minutes }
         val tripMiles = tripLegs.sumOf { it.miles }
         val finalDropoffLeg = tripLegs.last()
 
-        val serviceTier = extractServiceTier(nodes)
-        val (bonusAmount, bonusType) = extractBonus(nodes)
-        val rating = extractRating(nodes)
-        val stopCount = extractStopCount(nodes, legMatches.size)
-        val isScheduled = nodes.any { it.contains("Scheduled", ignoreCase = true) }
-        val isRideSwitch = nodes.any {
+        val serviceTier = extractServiceTier(offerNodes)
+        val (bonusAmount, bonusType) = extractBonus(offerNodes)
+        val rating = extractRating(offerNodes)
+        val stopCount = extractStopCount(offerNodes)
+        val isScheduled = offerNodes.any { it.contains("Scheduled", ignoreCase = true) }
+        val isRideSwitch = fullNodes.any {
             it.contains("Ride switch", ignoreCase = true) ||
                 it.contains("Switched ride", ignoreCase = true)
         }
 
         val (pickupAddr, dropoffAddr) = extractAddresses(
-            nodes,
-            pickupLeg.index,
-            finalDropoffLeg.index)
+            nodes = offerNodes,
+            pickupLegIdx = pickupLeg.index,
+            dropoffLegIdx = finalDropoffLeg.index
+        )
 
         val record = OfferRecord(
             id = UUID.randomUUID().toString(),
@@ -103,7 +129,7 @@ object LyftOfferParser {
             stopCount = stopCount,
             isScheduled = isScheduled,
             isRideSwitch = isRideSwitch,
-            rawNodes = nodes
+            rawNodes = fullNodes
         )
 
         return ParseResult.Success(record)
@@ -146,9 +172,9 @@ object LyftOfferParser {
                     node.contains("surge", ignoreCase = true) ||
                     node.contains("Challenge", ignoreCase = true) ||
                     node.contains("/hr", ignoreCase = true)
-                }.firstNotNullOfOrNull { node ->
-                    INLINE_FARE_REGEX.find(node)?.groupValues?.get(1)?.toDoubleOrNull()
-                }
+            }.firstNotNullOfOrNull { node ->
+                INLINE_FARE_REGEX.find(node)?.groupValues?.get(1)?.toDoubleOrNull()
+            }
         }
 
         return fareMatch() ?: inlineFareMatch()
@@ -218,23 +244,23 @@ object LyftOfferParser {
         else PassengerRating.Unknown
     }
 
-    private fun extractStopCount(nodes: List<String>, totalLegCount: Int): Int {
+    private fun extractStopCount(offerNodes: List<String>): Int {
         var explicitCount = 0
-        for (node in nodes) {
+        for (node in offerNodes) {
             if (isStopBadge(node)) {
-                val count = STOP_COUNT_REGEX.find(node)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                val parsed = STOP_COUNT_REGEX.find(node)?.groupValues?.get(1)?.toIntOrNull()
+                val count = parsed ?: if (node.contains("multiple stops", ignoreCase = true)) 2 else 1
                 if (count > explicitCount) {
                     explicitCount = count
                 }
             }
         }
-        val impliedFromLegs = (totalLegCount - 2).coerceAtLeast(0)
-        return maxOf(explicitCount, impliedFromLegs)
+        return explicitCount
     }
 
     private fun isStopBadge(text: String): Boolean {
         return (text.length <= 32) && (
-                STOP_COUNT_REGEX.containsMatchIn(text) ||
+            STOP_COUNT_REGEX.containsMatchIn(text) ||
                 text.contains("includes stop", ignoreCase = true) ||
                 text.contains("multiple stops", ignoreCase = true)
             )
