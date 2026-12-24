@@ -242,6 +242,15 @@ private fun MainScreen(
                 )
             }
         }
+
+        Text(
+            text = "Build: ${BuildConfig.BUILD_TIME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 8.dp)
+        )
     }
 }
 
