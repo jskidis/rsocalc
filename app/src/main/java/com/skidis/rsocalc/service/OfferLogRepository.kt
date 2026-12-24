@@ -11,6 +11,12 @@ import java.time.format.DateTimeFormatter
 
 class OfferLogRepository(private val context: Context) {
 
+    data class LastOfferSummary(
+        val capturedAtLocal: String,
+        val upfrontFare: Double,
+        val todayCount: Int
+    )
+
     private val lock = Any()
     private val logsDir: File
         get() {
@@ -69,15 +75,28 @@ class OfferLogRepository(private val context: Context) {
     fun getTodayCsvFile(): File? = dailyCsvFile.takeIf { it.exists() && it.length() > 0L }
 
     fun getTodayOfferCount(): Int {
-        val file = getTodayCsvFile() ?: return 0
-        return (file.readLines().size - 1).coerceAtLeast(0)
+        return readFileLinesDropFirst(getTodayCsvFile()).size
+    }
+
+    fun getLastOfferSummary(): LastOfferSummary? {
+        val lines = synchronized(lock) {
+            readFileLinesDropFirst(getTodayCsvFile())
+        }
+        if (lines.isEmpty()) return null
+
+        val cols = parseCsvLine(lines.last())
+        if (cols.size < 5) return null
+
+        val fare = cols[4].toDoubleOrNull() ?: return null
+        return LastOfferSummary(
+            capturedAtLocal = cols[1],
+            upfrontFare = fare,
+            todayCount = lines.size
+        )
     }
 
     fun getRecentOffers(limit: Int = 20): List<String> {
-        val file = getTodayCsvFile() ?: return emptyList()
-        val lines = file.readLines()
-        if (lines.size <= 1) return emptyList()
-        return lines.drop(1).takeLast(limit).reversed()
+        return readFileLinesDropFirst(getTodayCsvFile()).takeLast(limit).reversed()
     }
 
     fun clearTodayLogs() {
@@ -86,6 +105,16 @@ class OfferLogRepository(private val context: Context) {
             if (rawDumpFile.exists()) rawDumpFile.delete()
         }
     }
+
+    private fun readFileLinesDropFirst (file: File?): List<String> {
+        return if (file == null) emptyList()
+        else {
+           val lines = file.readLines()
+           if (lines.size <= 1) emptyList()
+           else lines.drop(1)
+        }
+    }
+
 
     private fun OfferRecord.toCsvRow(workDay: String): String {
         return listOf(
@@ -111,6 +140,31 @@ class OfferLogRepository(private val context: Context) {
             isScheduled.toString(),
             isRideSwitch.toString()
         ).joinToString(",") { escapeCsv(it) }
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val result = ArrayList<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                ch == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                    current.append('"')
+                    i++
+                }
+                ch == '"' -> inQuotes = !inQuotes
+                ch == ',' && !inQuotes -> {
+                    result.add(current.toString())
+                    current.clear()
+                }
+                else -> current.append(ch)
+            }
+            i++
+        }
+        result.add(current.toString())
+        return result
     }
 
     private fun escapeCsv(value: String): String {

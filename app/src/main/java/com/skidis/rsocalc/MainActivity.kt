@@ -24,12 +24,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.skidis.rsocalc.service.OfferAccessibilityService
 import com.skidis.rsocalc.service.OfferLogRepository
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private enum class AppScreen {
     Main,
@@ -70,20 +76,32 @@ private fun RsoCalcApp() {
 
     var currentScreen by remember { mutableStateOf(AppScreen.Main) }
     var serviceEnabled by remember { mutableStateOf(isOfferServiceEnabled(context)) }
+    var lastOfferSummary by remember { mutableStateOf(repository.getLastOfferSummary()) }
 
     // Placeholder states for upcoming cards (#6, #7, #9/#10)
     var overlayEnabled by remember { mutableStateOf(true) }
     var audioEnabled by remember { mutableStateOf(false) }
     var selectedProfile by remember { mutableStateOf(PROFILE_OPTIONS.first()) }
 
+    fun refreshMainState() {
+        serviceEnabled = isOfferServiceEnabled(context)
+        lastOfferSummary = repository.getLastOfferSummary()
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                serviceEnabled = isOfferServiceEnabled(context)
+                refreshMainState()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(currentScreen) {
+        if (currentScreen == AppScreen.Main) {
+            refreshMainState()
+        }
     }
 
     BackHandler(enabled = currentScreen != AppScreen.Main) {
@@ -102,6 +120,7 @@ private fun RsoCalcApp() {
             onAudioEnabledChange = { audioEnabled = it },
             selectedProfile = selectedProfile,
             onProfileSelected = { selectedProfile = it },
+            lastOfferSummary = lastOfferSummary,
             onNavigate = { currentScreen = it }
         )
         AppScreen.Logging -> LoggingScreen(
@@ -129,6 +148,7 @@ private fun MainScreen(
     onAudioEnabledChange: (Boolean) -> Unit,
     selectedProfile: String,
     onProfileSelected: (String) -> Unit,
+    lastOfferSummary: OfferLogRepository.LastOfferSummary?,
     onNavigate: (AppScreen) -> Unit
 ) {
     Column(
@@ -203,45 +223,8 @@ private fun MainScreen(
             }
         }
 
-        // 5. Live sanity check: Compact "Last offer" readout (placeholder for next step of #2)
-        Text(
-            text = "Last Offer",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "--  •  --/hr",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "No offers yet",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    text = "Pickup → Drop-off",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        // 5. Live sanity check: Compact single-line heartbeat row
+        LastOfferHeartbeatRow(summary = lastOfferSummary)
 
         Text(
             text = "Build: ${BuildConfig.BUILD_TIME}",
@@ -249,9 +232,48 @@ private fun MainScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .padding(top = 8.dp)
+                .padding(top = 4.dp)
         )
     }
+}
+
+@Composable
+private fun LastOfferHeartbeatRow(summary: OfferLogRepository.LastOfferSummary?) {
+    val label = if (summary == null) {
+        "Last offer: None today"
+    } else {
+        val instant = parseCapturedInstant(summary.capturedAtLocal)
+        val timeAndAge = if (instant != null) {
+            val localTime = instant.atZone(ZoneId.systemDefault()).toLocalTime()
+            val formattedTime = localTime.format(DateTimeFormatter.ofPattern("h:mm a"))
+            val minsAgo = Duration.between(instant, Instant.now()).toMinutes().coerceAtLeast(0)
+            val ageText = when {
+                minsAgo < 1 -> "just now"
+                minsAgo < 60 -> "${minsAgo}m ago"
+                else -> "${minsAgo / 60}h ago"
+            }
+            "$formattedTime • $ageText"
+        } else {
+            "recorded"
+        }
+        "Last offer: $timeAndAge ($${"%.2f".format(summary.upfrontFare)})  •  ${summary.todayCount} today"
+    }
+
+    Text(
+        text = label,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    )
+}
+
+private fun parseCapturedInstant(raw: String): Instant? {
+    return runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+        ?: runCatching { Instant.parse(raw) }.getOrNull()
 }
 
 @Composable
@@ -294,7 +316,8 @@ private fun AccessibilityStatusPill(
                 text = "Settings →",
                 style = MaterialTheme.typography.labelMedium
             )
-        }    }
+        }
+    }
 }
 
 @Composable
@@ -399,13 +422,12 @@ private fun SettingsRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
         Text(
             text = "›",
             style = MaterialTheme.typography.titleLarge,
@@ -584,17 +606,18 @@ private fun shareTodayCsv(context: Context, repository: OfferLogRepository) {
     val csvFile = repository.getTodayCsvFile()
     if (csvFile == null) {
         Toast.makeText(context, "No CSV log file recorded today yet.", Toast.LENGTH_SHORT).show()
-        return
+    } else {
+
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            csvFile
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Lyft Offer Log CSV"))
     }
-    val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        csvFile
-    )
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/csv"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, "Share Lyft Offer Log CSV"))
 }
