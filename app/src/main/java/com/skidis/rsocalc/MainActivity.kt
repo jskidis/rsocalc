@@ -8,10 +8,15 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -27,6 +31,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.skidis.rsocalc.service.OfferAccessibilityService
 import com.skidis.rsocalc.service.OfferLogRepository
 
+private enum class AppScreen {
+    Main,
+    Logging,
+    Costs,
+    Locations
+}
+
+private val PROFILE_OPTIONS = listOf(
+    "Auto",
+    "Evening Commute",
+    "Mid Evening",
+    "Late Night",
+    "After Hours"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +55,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    OfferLoggerScreen()
+                    RsoCalcApp()
                 }
             }
         }
@@ -45,19 +63,389 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun OfferLoggerScreen() {
+private fun RsoCalcApp() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val repository = remember { OfferLogRepository(context) }
 
+    var currentScreen by remember { mutableStateOf(AppScreen.Main) }
     var serviceEnabled by remember { mutableStateOf(isOfferServiceEnabled(context)) }
+
+    // Placeholder states for upcoming cards (#6, #7, #9/#10)
+    var overlayEnabled by remember { mutableStateOf(true) }
+    var audioEnabled by remember { mutableStateOf(false) }
+    var selectedProfile by remember { mutableStateOf(PROFILE_OPTIONS.first()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                serviceEnabled = isOfferServiceEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BackHandler(enabled = currentScreen != AppScreen.Main) {
+        currentScreen = AppScreen.Main
+    }
+
+    when (currentScreen) {
+        AppScreen.Main -> MainScreen(
+            serviceEnabled = serviceEnabled,
+            onOpenAccessibilitySettings = {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            overlayEnabled = overlayEnabled,
+            onOverlayEnabledChange = { overlayEnabled = it },
+            audioEnabled = audioEnabled,
+            onAudioEnabledChange = { audioEnabled = it },
+            selectedProfile = selectedProfile,
+            onProfileSelected = { selectedProfile = it },
+            onNavigate = { currentScreen = it }
+        )
+        AppScreen.Logging -> LoggingScreen(
+            repository = repository,
+            onBack = { currentScreen = AppScreen.Main }
+        )
+        AppScreen.Costs -> PlaceholderConfigScreen(
+            title = "Costs",
+            onBack = { currentScreen = AppScreen.Main }
+        )
+        AppScreen.Locations -> PlaceholderConfigScreen(
+            title = "Locations",
+            onBack = { currentScreen = AppScreen.Main }
+        )
+    }
+}
+
+@Composable
+private fun MainScreen(
+    serviceEnabled: Boolean,
+    onOpenAccessibilitySettings: () -> Unit,
+    overlayEnabled: Boolean,
+    onOverlayEnabledChange: (Boolean) -> Unit,
+    audioEnabled: Boolean,
+    onAudioEnabledChange: (Boolean) -> Unit,
+    selectedProfile: String,
+    onProfileSelected: (String) -> Unit,
+    onNavigate: (AppScreen) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "RSO Calc",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        // 1. Status bar / pill: Accessibility active/inactive (tap -> Accessibility Settings)
+        AccessibilityStatusPill(
+            serviceEnabled = serviceEnabled,
+            onClick = onOpenAccessibilitySettings
+        )
+
+        // 2. Primary controls: Big Overlay switch + Audio switch (placeholder)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PrimaryToggleCard(
+                label = "Overlay",
+                checked = overlayEnabled,
+                onCheckedChange = onOverlayEnabledChange,
+                modifier = Modifier.weight(1f)
+            )
+            PrimaryToggleCard(
+                label = "Audio",
+                checked = audioEnabled,
+                onCheckedChange = onAudioEnabledChange,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 3. Active profile: Auto / Manual time-of-day selector (placeholder)
+        ActiveProfileSelectorCard(
+            selectedProfile = selectedProfile,
+            onProfileSelected = onProfileSelected
+        )
+
+        // 4. Setup & Diagnostics (compact rows)
+        Text(
+            text = "Setup & Diagnostics",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsRow(
+                    title = "Costs",
+                    onClick = { onNavigate(AppScreen.Costs) }
+                )
+                HorizontalDivider()
+                SettingsRow(
+                    title = "Locations",
+                    onClick = { onNavigate(AppScreen.Locations) }
+                )
+                HorizontalDivider()
+                SettingsRow(
+                    title = "Logging",
+                    onClick = { onNavigate(AppScreen.Logging) }
+                )
+            }
+        }
+
+        // 5. Live sanity check: Compact "Last offer" readout (placeholder for next step of #2)
+        Text(
+            text = "Last Offer",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "--  •  --/hr",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "No offers yet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Pickup → Drop-off",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityStatusPill(
+    serviceEnabled: Boolean,
+    onClick: () -> Unit
+) {
+    val containerColor = if (serviceEnabled) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+    val contentColor = if (serviceEnabled) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onError
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (serviceEnabled) "Accessibility Service: ACTIVE" else "Accessibility Service: OFF - Tap to Enable",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            Text(
+                text = "Settings →",
+                style = MaterialTheme.typography.labelMedium
+            )
+        }    }
+}
+
+@Composable
+private fun PrimaryToggleCard(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.clickable { onCheckedChange(!checked) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+            Text(
+                text = if (checked) "ON (placeholder)" else "OFF (placeholder)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveProfileSelectorCard(
+    selectedProfile: String,
+    onProfileSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Active Profile",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$selectedProfile (placeholder)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    text = "Change ▾",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                PROFILE_OPTIONS.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            onProfileSelected(option)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Text(
+            text = "›",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderConfigScreen(
+    title: String,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextButton(onClick = onBack) {
+                Text("← Back")
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoggingScreen(
+    repository: OfferLogRepository,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var loggingEnabled by remember { mutableStateOf(OfferAccessibilityService.isLoggingEnabled(context)) }
     var rawDebugEnabled by remember { mutableStateOf(OfferAccessibilityService.isRawDebugEnabled(context)) }
     var offerCount by remember { mutableIntStateOf(repository.getTodayOfferCount()) }
     var recentRows by remember { mutableStateOf(repository.getRecentOffers()) }
 
     fun refreshState() {
-        serviceEnabled = isOfferServiceEnabled(context)
         offerCount = repository.getTodayOfferCount()
         recentRows = repository.getRecentOffers()
     }
@@ -72,132 +460,103 @@ fun OfferLoggerScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Scaffold(
-        bottomBar = {
-            Text(
-                text = "Build: ${BuildConfig.BUILD_TIME}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(vertical = 8.dp),
-                textAlign = TextAlign.Center
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            TextButton(onClick = onBack) {
+                Text("← Back")
+            }
             Text(
-                text = "RSO Calc — Offer Logger",
+                text = "Logging",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
+        }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (serviceEnabled) "Accessibility Service: ACTIVE" else "Accessibility Service: OFF",
-                        color = if (serviceEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Accessibility Settings")
-                    }
-                }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Checkbox(
-                            checked = loggingEnabled,
-                            onCheckedChange = { checked ->
-                                loggingEnabled = checked
-                                OfferAccessibilityService.setLoggingEnabled(context, checked)
-                            }
-                        )
-                        Text("Log incoming ride request data")
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Checkbox(
-                            checked = rawDebugEnabled,
-                            onCheckedChange = { checked ->
-                                rawDebugEnabled = checked
-                                OfferAccessibilityService.setRawDebugEnabled(context, checked)
-                            }
-                        )
-                        Text("Save raw unparsed Lyft screen dumps (debug)")
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = { shareTodayCsv(context, repository) },
-                    modifier = Modifier.weight(1f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Export CSV ($offerCount)")
+                    Checkbox(
+                        checked = loggingEnabled,
+                        onCheckedChange = { checked ->
+                            loggingEnabled = checked
+                            OfferAccessibilityService.setLoggingEnabled(context, checked)
+                        }
+                    )
+                    Text("Log incoming ride request data")
                 }
-                OutlinedButton(
-                    onClick = { refreshState() },
-                    modifier = Modifier.weight(1f)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Refresh")
+                    Checkbox(
+                        checked = rawDebugEnabled,
+                        onCheckedChange = { checked ->
+                            rawDebugEnabled = checked
+                            OfferAccessibilityService.setRawDebugEnabled(context, checked)
+                        }
+                    )
+                    Text("Save raw unparsed Lyft screen dumps (debug)")
                 }
             }
+        }
 
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = { shareTodayCsv(context, repository) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Export CSV ($offerCount)")
+            }
+            OutlinedButton(
+                onClick = { refreshState() },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Refresh")
+            }
+        }
+
+        Text(
+            text = "Today's Captured Offers ($offerCount)",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        if (recentRows.isEmpty()) {
             Text(
-                text = "Today's Captured Offers ($offerCount)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                text = "No offers logged yet today.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            if (recentRows.isEmpty()) {
-                Text(
-                    text = "No offers logged yet today.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(recentRows) { row ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = row,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(recentRows) { row ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = row,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
                     }
                 }
             }
