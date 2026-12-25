@@ -32,10 +32,10 @@ data class OfferRecord(
     val tripMinutes: Int,
     val tripMiles: Double,
     val dropoffAddress: String,
+    val dropoffAreaStatus: String = "",
     val passengerRating: PassengerRating = PassengerRating.Unknown,
     val stopCount: Int = 0,
     val isScheduled: Boolean = false,
-    val isRideSwitch: Boolean = false,
     val rawNodes: List<String> = emptyList()
 ) {
     val hasStop: Boolean get() = stopCount > 0

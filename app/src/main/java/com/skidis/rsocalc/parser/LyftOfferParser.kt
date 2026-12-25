@@ -20,6 +20,14 @@ object LyftOfferParser {
         """(\b\d{1,5}\s+[A-Za-z0-9.\s]+|\b(?:St|Ave|Rd|Blvd|Dr|Ln|Way|Pkwy|Hwy|Ct|Cir|Pl|Ter|Airport|Terminal|Station)\b|&)""",
         RegexOption.IGNORE_CASE
     )
+    private val DROPOFF_AREA_PERCENT_REGEX = Regex(
+        """^drop[\s-]?off\s+in\s+(?:a\s+)?(\d+%)\s+(?:turbo|flash\s+turbo|bonus)\s+(?:zone|area)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val DROPOFF_AREA_BUSY_REGEX = Regex(
+        """^drop[\s-]?off\s+in\s+(?:a\s+)?busy\s+(?:area|zone)$""",
+        RegexOption.IGNORE_CASE
+    )
 
     private val NEW_PASSENGER_BADGES = setOf(
         "new",
@@ -110,16 +118,13 @@ object LyftOfferParser {
         val rating = extractRating(offerNodes)
         val stopCount = extractStopCount(offerNodes)
         val isScheduled = offerNodes.any { it.contains("Scheduled", ignoreCase = true) }
-        val isRideSwitch = fullNodes.any {
-            it.contains("Ride switch", ignoreCase = true) ||
-                it.contains("Switched ride", ignoreCase = true)
-        }
 
         val (pickupAddr, dropoffAddr) = extractAddresses(
             nodes = offerNodes,
             pickupLegIdx = pickupLeg.index,
             dropoffLegIdx = finalDropoffLeg.index
         )
+        val dropoffAreaStatus = extractDropoffAreaStatus(offerNodes)
 
         val record = OfferRecord(
             id = UUID.randomUUID().toString(),
@@ -133,10 +138,10 @@ object LyftOfferParser {
             tripMinutes = tripMinutes,
             tripMiles = tripMiles,
             dropoffAddress = dropoffAddr,
+            dropoffAreaStatus = dropoffAreaStatus,
             passengerRating = rating,
             stopCount = stopCount,
             isScheduled = isScheduled,
-            isRideSwitch = isRideSwitch,
             rawNodes = fullNodes
         )
 
@@ -320,5 +325,17 @@ object LyftOfferParser {
         if (RATING_REGEX.matches(text)) return false
         if (KNOWN_TIERS.any { it.equals(text, ignoreCase = true) }) return false
         return STREET_HINT_REGEX.containsMatchIn(text) || text.contains(",")
+    }
+
+    private fun extractDropoffAreaStatus(offerNodes: List<String>): String {
+        for (node in offerNodes) {
+            DROPOFF_AREA_PERCENT_REGEX.matchEntire(node)?.let { match ->
+                return match.groupValues[1]
+            }
+            if (DROPOFF_AREA_BUSY_REGEX.matches(node)) {
+                return "busy"
+            }
+        }
+        return ""
     }
 }

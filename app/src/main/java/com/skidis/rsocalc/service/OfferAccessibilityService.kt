@@ -25,7 +25,14 @@ class OfferAccessibilityService : AccessibilityService() {
             val pkg = event.packageName?.toString() ?: return
             if (pkg !in TARGET_PACKAGES) return
 
-            if (!isLoggingEnabled(applicationContext)) return
+            val logCsvComplete = isCsvCompleteLoggingEnabled(applicationContext)
+            val logJsonlComplete = isJsonlCompleteLoggingEnabled(applicationContext)
+            val logJsonlIncomplete = isJsonlIncompleteLoggingEnabled(applicationContext)
+            val logJsonlNonOffer = isJsonlNonOfferLoggingEnabled(applicationContext)
+
+            if (!logCsvComplete && !logJsonlComplete && !logJsonlIncomplete && !logJsonlNonOffer) {
+                return
+            }
 
             val nodes = collectAllLyftWindowNodes(event)
             if (nodes.isEmpty()) return
@@ -40,18 +47,21 @@ class OfferAccessibilityService : AccessibilityService() {
                         return
                     }
                     recentFingerprints[fingerprint] = now
-                    repository.appendOffer(offer)
-//                    if (isRawDebugEnabled(applicationContext)) {
-//                        logRawIfChanged("Success", nodes)
-//                    }
+
+                    if (logCsvComplete) {
+                        repository.appendOffer(offer)
+                    }
+                    if (logJsonlComplete) {
+                        logRawIfChanged("Success", nodes)
+                    }
                 }
                 is ParseResult.Incomplete -> {
-                    if (isRawDebugEnabled(applicationContext)) {
+                    if (logJsonlIncomplete) {
                         logRawIfChanged(result.reason, result.rawNodes)
                     }
                 }
                 ParseResult.NotAnOffer -> {
-                    if (isRawDebugEnabled(applicationContext)) {
+                    if (logJsonlNonOffer) {
                         logRawIfChanged("NotAnOffer", nodes)
                     }
                 }
@@ -114,6 +124,7 @@ class OfferAccessibilityService : AccessibilityService() {
 
         return combined
     }
+
     private fun buildFingerprint(offer: OfferRecord): String {
         val stableAddress = offer.pickupAddress.takeIf { it != "Unknown Pickup" }
             ?: offer.dropoffAddress
@@ -144,30 +155,56 @@ class OfferAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 120
 
         private const val PREFS_NAME = "rsocalc_prefs"
-        private const val KEY_LOGGING_ENABLED = "logging_enabled"
-        private const val KEY_RAW_DEBUG_ENABLED = "raw_debug_enabled"
+        private const val KEY_CSV_COMPLETE_ENABLED = "logging_enabled"
+        private const val KEY_JSONL_COMPLETE_ENABLED = "jsonl_complete_enabled"
+        private const val KEY_JSONL_INCOMPLETE_ENABLED = "jsonl_incomplete_enabled"
+        private const val KEY_JSONL_NON_OFFER_ENABLED = "jsonl_non_offer_enabled"
 
-        fun isLoggingEnabled(context: Context): Boolean {
+        fun isCsvCompleteLoggingEnabled(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_LOGGING_ENABLED, true)
+                .getBoolean(KEY_CSV_COMPLETE_ENABLED, true)
         }
 
-        fun setLoggingEnabled(context: Context, enabled: Boolean) {
+        fun setCsvCompleteLoggingEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_LOGGING_ENABLED, enabled)
+                .putBoolean(KEY_CSV_COMPLETE_ENABLED, enabled)
                 .apply()
         }
 
-        fun isRawDebugEnabled(context: Context): Boolean {
+        fun isJsonlCompleteLoggingEnabled(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_RAW_DEBUG_ENABLED, false)
+                .getBoolean(KEY_JSONL_COMPLETE_ENABLED, false)
         }
 
-        fun setRawDebugEnabled(context: Context, enabled: Boolean) {
+        fun setJsonlCompleteLoggingEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_RAW_DEBUG_ENABLED, enabled)
+                .putBoolean(KEY_JSONL_COMPLETE_ENABLED, enabled)
+                .apply()
+        }
+
+        fun isJsonlIncompleteLoggingEnabled(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_JSONL_INCOMPLETE_ENABLED, false)
+        }
+
+        fun setJsonlIncompleteLoggingEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_JSONL_INCOMPLETE_ENABLED, enabled)
+                .apply()
+        }
+
+        fun isJsonlNonOfferLoggingEnabled(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_JSONL_NON_OFFER_ENABLED, false)
+        }
+
+        fun setJsonlNonOfferLoggingEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_JSONL_NON_OFFER_ENABLED, enabled)
                 .apply()
         }
     }

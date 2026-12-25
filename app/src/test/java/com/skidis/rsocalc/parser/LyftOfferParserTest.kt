@@ -415,23 +415,6 @@ class LyftOfferParserTest {
     }
 
     @Test
-    fun `sets isRideSwitch and defaults missing tier and addresses`() {
-        val nodes = listOf(
-            "Ride switch",
-            "$11.50",
-            "4 min • 1.2 mi",
-            "10 min • 3.8 mi",
-            "Accept"
-        )
-
-        val offer = (LyftOfferParser.parse(nodes) as ParseResult.Success).offer
-        assertTrue(offer.isRideSwitch)
-        assertEquals("Lyft", offer.serviceTier)
-        assertEquals("Unknown Pickup", offer.pickupAddress)
-        assertEquals("Unknown Dropoff", offer.dropoffAddress)
-    }
-
-    @Test
     fun `ignores Ride Finder Request match cards`() {
         val nodes = listOf(
             "Aldine & Bishop Pl Scott, St Louis",
@@ -566,5 +549,171 @@ class LyftOfferParserTest {
         assertEquals(20, offer.tripMinutes)
         assertEquals(14.3, offer.tripMiles, 0.01)
         assertEquals(0, offer.stopCount)
+    }
+
+    @Test
+    fun `extracts busy dropoffAreaStatus without affecting dropoff address`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$33.02",
+            "Incl. $3 bonus",
+            "$49.53/hr est. rate for this ride",
+            "5 min • 1.1 mi",
+            "West County Center, St Louis",
+            "35 min • 23 mi",
+            "Exuma & Managua, St Louis",
+            "Drop-off in busy area",
+            "Sherry",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("busy", offer.dropoffAreaStatus)
+        assertEquals("Exuma & Managua, St Louis", offer.dropoffAddress)
+    }
+
+    @Test
+    fun `extracts percentage turbo zone dropoffAreaStatus`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$12.15",
+            "Incl. $1.10 bonus",
+            "$36.45/hr est. rate for this ride",
+            "3 min • 0.5 mi",
+            "Barnes-Jewish Hospital Plz & S Kingshighway, St Louis",
+            "17 min • 5.5 mi",
+            "Huntsville & Rosewood, St Louis",
+            "Drop-off in 10% Turbo Zone",
+            "Profile image of the rider",
+            "Francine",
+            "Verified",
+            "4.9",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("10%", offer.dropoffAreaStatus)
+        assertEquals("Huntsville & Rosewood, St Louis", offer.dropoffAddress)
+    }
+
+    @Test
+    fun `extracts flash turbo and bonus area wording variants for dropoffAreaStatus`() {
+        val flashTurboNodes = listOf(
+            "Reject ride",
+            "$18.00",
+            "$40.00/hr est. rate for this ride",
+            "4 min • 1.0 mi",
+            "100 Main St, St Louis",
+            "15 min • 6.0 mi",
+            "200 Oak Ave, St Louis",
+            "Drop-off in a 15% Flash Turbo Zone",
+            "Alex",
+            "4.9",
+            "Lyft",
+            "Accept"
+        )
+        val bonusAreaNodes = listOf(
+            "Reject ride",
+            "$18.00",
+            "$40.00/hr est. rate for this ride",
+            "4 min • 1.0 mi",
+            "100 Main St, St Louis",
+            "15 min • 6.0 mi",
+            "200 Oak Ave, St Louis",
+            "Drop-off in a 20% bonus area",
+            "Alex",
+            "4.9",
+            "Lyft",
+            "Accept"
+        )
+
+        val flashOffer = (LyftOfferParser.parse(flashTurboNodes) as ParseResult.Success).offer
+        val bonusOffer = (LyftOfferParser.parse(bonusAreaNodes) as ParseResult.Success).offer
+
+        assertEquals("15%", flashOffer.dropoffAreaStatus)
+        assertEquals("20%", bonusOffer.dropoffAreaStatus)
+    }
+
+    @Test
+    fun `leaves dropoffAreaStatus empty when no status badge is present`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$14.09",
+            "Incl. $1.28 bonus",
+            "$52.83/hr est. rate for this ride",
+            "3 min • 0.7 mi",
+            "McPherson & N Euclid, St Louis",
+            "13 min • 5.3 mi",
+            "S Jefferson & Shenandoah, St Louis",
+            "Richard",
+            "Verified",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("", offer.dropoffAreaStatus)
+    }
+
+    @Test
+    fun `ignores driver location busy and turbo banners for dropoffAreaStatus`() {
+        val nodes = listOf(
+            "You're in a busy area",
+            "You're in a Flash Turbo zone",
+            "Reject ride",
+            "$14.09",
+            "$52.83/hr est. rate for this ride",
+            "3 min • 0.7 mi",
+            "McPherson & N Euclid, St Louis",
+            "13 min • 5.3 mi",
+            "S Jefferson & Shenandoah, St Louis",
+            "Richard",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("", offer.dropoffAreaStatus)
+    }
+
+    @Test
+    fun `ignores unrelated airport drop-off tag for dropoffAreaStatus`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$26.50",
+            "$45.00/hr est. rate for this ride",
+            "6 min • 2.1 mi",
+            "100 S 4th St, St Louis",
+            "24 min • 15.2 mi",
+            "Lambert Terminal 1, St Louis",
+            "Airport drop-off",
+            "Jordan",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes)
+        assertTrue(result is ParseResult.Success)
+        val offer = (result as ParseResult.Success).offer
+
+        assertEquals("", offer.dropoffAreaStatus)
     }
 }
