@@ -13,7 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,8 +33,18 @@ fun LoggingScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var loggingEnabled by remember { mutableStateOf(OfferAccessibilityService.isLoggingEnabled(context)) }
-    var rawDebugEnabled by remember { mutableStateOf(OfferAccessibilityService.isRawDebugEnabled(context)) }
+    var csvCompleteEnabled by remember {
+        mutableStateOf(OfferAccessibilityService.isCsvCompleteLoggingEnabled(context))
+    }
+    var jsonlCompleteEnabled by remember {
+        mutableStateOf(OfferAccessibilityService.isJsonlCompleteLoggingEnabled(context))
+    }
+    var jsonlIncompleteEnabled by remember {
+        mutableStateOf(OfferAccessibilityService.isJsonlIncompleteLoggingEnabled(context))
+    }
+    var jsonlNonOfferEnabled by remember {
+        mutableStateOf(OfferAccessibilityService.isJsonlNonOfferLoggingEnabled(context))
+    }
     var offerCount by remember { mutableIntStateOf(repository.getTodayOfferCount()) }
     var recentRows by remember { mutableStateOf(repository.getRecentOffers()) }
 
@@ -75,35 +86,53 @@ fun LoggingScreen(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Checkbox(
-                        checked = loggingEnabled,
-                        onCheckedChange = { checked ->
-                            loggingEnabled = checked
-                            OfferAccessibilityService.setLoggingEnabled(context, checked)
-                        }
-                    )
-                    Text("Log incoming ride request data")
-                }
+                LoggingCheckboxRow(
+                    label = "Capture complete offers (CSV)",
+                    checked = csvCompleteEnabled,
+                    onCheckedChange = { checked ->
+                        csvCompleteEnabled = checked
+                        OfferAccessibilityService.setCsvCompleteLoggingEnabled(context, checked)
+                    }
+                )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Checkbox(
-                        checked = rawDebugEnabled,
-                        onCheckedChange = { checked ->
-                            rawDebugEnabled = checked
-                            OfferAccessibilityService.setRawDebugEnabled(context, checked)
-                        }
-                    )
-                    Text("Save raw unparsed Lyft screen dumps (debug)")
-                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    text = "Raw JSONL Debug Logging",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp)
+                )
+
+                LoggingCheckboxRow(
+                    label = "Complete Offers",
+                    checked = jsonlCompleteEnabled,
+                    onCheckedChange = { checked ->
+                        jsonlCompleteEnabled = checked
+                        OfferAccessibilityService.setJsonlCompleteLoggingEnabled(context, checked)
+                    }
+                )
+
+                LoggingCheckboxRow(
+                    label = "Incomplete Offers",
+                    checked = jsonlIncompleteEnabled,
+                    onCheckedChange = { checked ->
+                        jsonlIncompleteEnabled = checked
+                        OfferAccessibilityService.setJsonlIncompleteLoggingEnabled(context, checked)
+                    }
+                )
+
+                LoggingCheckboxRow(
+                    label = "Non Offers",
+                    checked = jsonlNonOfferEnabled,
+                    onCheckedChange = { checked ->
+                        jsonlNonOfferEnabled = checked
+                        OfferAccessibilityService.setJsonlNonOfferLoggingEnabled(context, checked)
+                    }
+                )
             }
         }
 
@@ -156,12 +185,29 @@ fun LoggingScreen(
     }
 }
 
+@Composable
+private fun LoggingCheckboxRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+        Text(label)
+    }
+}
+
 private fun shareTodayCsv(context: Context, repository: OfferLogRepository) {
     val csvFile = repository.getTodayCsvFile()
     if (csvFile == null) {
         Toast.makeText(context, "No CSV log file recorded today yet.", Toast.LENGTH_SHORT).show()
     } else {
-
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

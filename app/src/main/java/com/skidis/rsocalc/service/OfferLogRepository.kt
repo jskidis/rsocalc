@@ -138,7 +138,7 @@ class OfferLogRepository(private val context: Context) {
             passengerRating.displayValue,
             stopCount.toString(),
             isScheduled.toString(),
-            isRideSwitch.toString()
+            dropoffAreaStatus
         ).joinToString(",") { escapeCsv(it) }
     }
 
@@ -191,6 +191,6 @@ class OfferLogRepository(private val context: Context) {
             "id,captured_at_local,work_day,service_tier,upfront_fare,bonus_amount,bonus_type," +
                 "pickup_min,pickup_mi,pickup_address,trip_min,trip_mi,dropoff_address," +
                 "total_min,total_mi,eff_hourly_rate,dollars_per_total_mi," +
-                "passenger_rating,stop_count,is_scheduled,is_ride_switch"
+                "passenger_rating,stop_count,is_scheduled,dropoff_area_status"
     }
 }
