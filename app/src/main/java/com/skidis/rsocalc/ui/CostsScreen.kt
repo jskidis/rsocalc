@@ -1,6 +1,7 @@
 package com.skidis.rsocalc.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.skidis.rsocalc.domain.CostSettings
 import com.skidis.rsocalc.service.CostSettingsRepository
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.abs
 
 @Composable
 fun CostsScreen(
@@ -39,34 +44,86 @@ fun CostsScreen(
     val context = LocalContext.current
     val initial = remember { repository.load() }
 
-    var fuelText by remember { mutableStateOf(formatInput(initial.fuelPerMile)) }
-    var otherText by remember { mutableStateOf(formatInput(initial.otherPerMile)) }
+    var fuelCentsText by remember { mutableStateOf(formatCentsInput(initial.fuelPerMile)) }
+    var otherCentsText by remember { mutableStateOf(formatCentsInput(initial.otherPerMile)) }
     var timePerRideText by remember { mutableStateOf(formatInput(initial.addedTimePerRideMinutes)) }
     var timePerStopText by remember { mutableStateOf(formatInput(initial.addedTimePerStopMinutes)) }
     var timePerScheduledText by remember { mutableStateOf(formatInput(initial.addedTimePerScheduledMinutes)) }
     var taxRateText by remember { mutableStateOf(formatInput(initial.marginalTaxRatePercent)) }
-    var deductionText by remember { mutableStateOf(formatInput(initial.mileageDeductionPerMile)) }
+    var deductionCentsText by remember { mutableStateOf(formatCentsInput(initial.mileageDeductionPerMile)) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val parsedFuel = fuelText.toDoubleOrNull()?.takeIf { it >= 0.0 }
-    val parsedOther = otherText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val parsedFuelCents = fuelCentsText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val parsedOtherCents = otherCentsText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedRideMin = timePerRideText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedStopMin = timePerStopText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedScheduledMin = timePerScheduledText.toDoubleOrNull()?.takeIf { it >= 0.0 }
     val parsedTaxRate = taxRateText.toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
-    val parsedDeduction = deductionText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val parsedDeductionCents = deductionCentsText.toDoubleOrNull()?.takeIf { it >= 0.0 }
 
-    val canSave = parsedFuel != null &&
-        parsedOther != null &&
+    val allValid = parsedFuelCents != null &&
+        parsedOtherCents != null &&
         parsedRideMin != null &&
         parsedStopMin != null &&
         parsedScheduledMin != null &&
         parsedTaxRate != null &&
-        parsedDeduction != null
+        parsedDeductionCents != null
 
-    val combinedPerMile = if (parsedFuel != null && parsedOther != null) {
-        "$${"%.3f".format(parsedFuel + parsedOther)}/mi combined"
+    val hasUnsavedChanges = if (allValid) {
+        isDifferent(parsedFuelCents!! / 100.0, initial.fuelPerMile) ||
+            isDifferent(parsedOtherCents!! / 100.0, initial.otherPerMile) ||
+            isDifferent(parsedRideMin!!, initial.addedTimePerRideMinutes) ||
+            isDifferent(parsedStopMin!!, initial.addedTimePerStopMinutes) ||
+            isDifferent(parsedScheduledMin!!, initial.addedTimePerScheduledMinutes) ||
+            isDifferent(parsedTaxRate!!, initial.marginalTaxRatePercent) ||
+            isDifferent(parsedDeductionCents!! / 100.0, initial.mileageDeductionPerMile)
     } else {
-        "Enter valid $/mi values"
+        // An invalid edit still counts as a change from the saved state.
+        true
+    }
+
+    val canSave = allValid && hasUnsavedChanges
+
+    fun requestBack() {
+        if (hasUnsavedChanges) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = hasUnsavedChanges) {
+        showDiscardDialog = true
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Discard unsaved changes?") },
+            text = { Text("Going back now will lose all unsaved changes on this screen.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    }
+                ) {
+                    Text("Discard")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep Editing")
+                }
+            }
+        )
+    }
+
+    val combinedPerMile = if (parsedFuelCents != null && parsedOtherCents != null) {
+        val totalCents = parsedFuelCents + parsedOtherCents
+        "${"%.1f".format(totalCents)}¢/mi ($${"%.3f".format(totalCents / 100.0)}/mi) combined"
+    } else {
+        "Enter valid ¢/mi values"
     }
 
     Column(
@@ -80,7 +137,7 @@ fun CostsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(onClick = onBack) {
+            TextButton(onClick = { requestBack() }) {
                 Text("← Back")
             }
             Text(
@@ -102,16 +159,16 @@ fun CostsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 DecimalInputField(
-                    label = "Fuel / Energy cost ($/mi)",
-                    value = fuelText,
-                    onValueChange = { fuelText = it },
-                    isError = parsedFuel == null
+                    label = "Fuel / Energy cost (¢/mi)",
+                    value = fuelCentsText,
+                    onValueChange = { fuelCentsText = it },
+                    isError = parsedFuelCents == null
                 )
                 DecimalInputField(
-                    label = "Other cost ($/mi — depr., tires, maint.)",
-                    value = otherText,
-                    onValueChange = { otherText = it },
-                    isError = parsedOther == null
+                    label = "Other cost (¢/mi — depr., tires, maint.)",
+                    value = otherCentsText,
+                    onValueChange = { otherCentsText = it },
+                    isError = parsedOtherCents == null
                 )
                 Text(
                     text = combinedPerMile,
@@ -171,10 +228,10 @@ fun CostsScreen(
                     isError = parsedTaxRate == null
                 )
                 DecimalInputField(
-                    label = "IRS mileage deduction ($/mi)",
-                    value = deductionText,
-                    onValueChange = { deductionText = it },
-                    isError = parsedDeduction == null
+                    label = "IRS mileage deduction (¢/mi)",
+                    value = deductionCentsText,
+                    onValueChange = { deductionCentsText = it },
+                    isError = parsedDeductionCents == null
                 )
                 Text(
                     text = "Tax is unclamped: high-deadhead rides can show a small negative tax offset.",
@@ -191,13 +248,13 @@ fun CostsScreen(
             OutlinedButton(
                 onClick = {
                     val defaults = CostSettings()
-                    fuelText = formatInput(defaults.fuelPerMile)
-                    otherText = formatInput(defaults.otherPerMile)
+                    fuelCentsText = formatCentsInput(defaults.fuelPerMile)
+                    otherCentsText = formatCentsInput(defaults.otherPerMile)
                     timePerRideText = formatInput(defaults.addedTimePerRideMinutes)
                     timePerStopText = formatInput(defaults.addedTimePerStopMinutes)
                     timePerScheduledText = formatInput(defaults.addedTimePerScheduledMinutes)
                     taxRateText = formatInput(defaults.marginalTaxRatePercent)
-                    deductionText = formatInput(defaults.mileageDeductionPerMile)
+                    deductionCentsText = formatCentsInput(defaults.mileageDeductionPerMile)
                 },
                 modifier = Modifier.weight(1f)
             ) {
@@ -208,16 +265,17 @@ fun CostsScreen(
                 onClick = {
                     repository.save(
                         CostSettings(
-                            fuelPerMile = parsedFuel!!,
-                            otherPerMile = parsedOther!!,
+                            fuelPerMile = parsedFuelCents!! / 100.0,
+                            otherPerMile = parsedOtherCents!! / 100.0,
                             addedTimePerRideMinutes = parsedRideMin!!,
                             addedTimePerStopMinutes = parsedStopMin!!,
                             addedTimePerScheduledMinutes = parsedScheduledMin!!,
                             marginalTaxRatePercent = parsedTaxRate!!,
-                            mileageDeductionPerMile = parsedDeduction!!
+                            mileageDeductionPerMile = parsedDeductionCents!! / 100.0
                         )
                     )
                     Toast.makeText(context, "Cost settings saved", Toast.LENGTH_SHORT).show()
+                    onBack()
                 },
                 modifier = Modifier.weight(1f)
             ) {
@@ -245,10 +303,21 @@ private fun DecimalInputField(
     )
 }
 
+private fun formatCentsInput(dollarsPerMile: Double): String {
+    return BigDecimal.valueOf(dollarsPerMile)
+        .multiply(BigDecimal.valueOf(100))
+        .setScale(4, RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+        .toPlainString()
+}
+
 private fun formatInput(value: Double): String {
-    return if (value == value.toLong().toDouble()) {
-        value.toLong().toString()
-    } else {
-        value.toString()
-    }
+    return BigDecimal.valueOf(value)
+        .setScale(4, RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+        .toPlainString()
+}
+
+private fun isDifferent(a: Double, b: Double): Boolean {
+    return abs(a - b) > 1e-6
 }

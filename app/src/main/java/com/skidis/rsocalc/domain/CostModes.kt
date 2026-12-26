@@ -2,12 +2,12 @@ package com.skidis.rsocalc.domain
 
 data class CostSettings(
     val fuelPerMile: Double = 0.08,
-    val otherPerMile: Double = 0.22,
+    val otherPerMile: Double = 0.20,
     val addedTimePerRideMinutes: Double = 3.0,
-    val addedTimePerStopMinutes: Double = 4.0,
-    val addedTimePerScheduledMinutes: Double = 10.0,
-    val marginalTaxRatePercent: Double = 22.0,
-    val mileageDeductionPerMile: Double = 0.70
+    val addedTimePerStopMinutes: Double = 5.0,
+    val addedTimePerScheduledMinutes: Double = 7.0,
+    val marginalTaxRatePercent: Double = 15.3,
+    val mileageDeductionPerMile: Double = 0.76
 ) {
     val totalOperatingCostPerMile: Double
         get() = fuelPerMile + otherPerMile
@@ -27,12 +27,11 @@ data class NetOfferEstimate(
 
 object CostCalculator {
     fun estimate(offer: OfferRecord, settings: CostSettings): NetOfferEstimate {
-        val scheduledPenalty = if (offer.isScheduled) settings.addedTimePerScheduledMinutes else 0.0
         val effectiveTotalMinutes = offer.pickupMinutes +
             offer.tripMinutes +
             settings.addedTimePerRideMinutes +
             (offer.stopCount * settings.addedTimePerStopMinutes) +
-            scheduledPenalty
+            if (offer.isScheduled) settings.addedTimePerScheduledMinutes else 0.0
 
         val operatingCost = offer.totalMiles * settings.totalOperatingCostPerMile
         val taxableProfit = offer.upfrontFare - (offer.totalMiles * settings.mileageDeductionPerMile)
