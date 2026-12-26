@@ -2,6 +2,8 @@ package com.skidis.rsocalc.service
 
 import android.content.Context
 import com.skidis.rsocalc.domain.OfferRecord
+import com.skidis.rsocalc.domain.CostSettings
+import com.skidis.rsocalc.domain.NetOfferEstimate
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -30,14 +32,20 @@ class OfferLogRepository(private val context: Context) {
     private fun csvFileFor(workDay: String): File =
         File(logsDir, "lyft_offers_$workDay.csv")
 
-    private fun rawDumpFileFor(workDay: String): File =
-        File(logsDir, "lyft_raw_nodes_$workDay.jsonl")
-
     private val dailyCsvFile: File
         get() = csvFileFor(workingDateString)
 
+    private fun calcsCsvFileFor(workDay: String): File =
+        File(logsDir, "lyft_offer_calcs_$workDay.csv")
+
+    private val dailyCalcsCsvFile: File
+        get() = calcsCsvFileFor(workingDateString)
+
     private val rawDumpFile: File
         get() = rawDumpFileFor(workingDateString)
+
+    private fun rawDumpFileFor(workDay: String): File =
+        File(logsDir, "lyft_raw_nodes_$workDay.jsonl")
 
     fun currentWorkingDate(
         now: LocalDateTime = LocalDateTime.now(ZoneId.systemDefault())
@@ -56,7 +64,28 @@ class OfferLogRepository(private val context: Context) {
                     if (writeHeader) {
                         appendLine(CSV_HEADER)
                     }
-                    appendLine(offer.toCsvRow(workDay))
+                    appendLine(toCsvRow(offer, workDay))
+                }
+            )
+        }
+    }
+
+    fun appendOfferCalc(
+        offerId: String,
+        settings: CostSettings,
+        estimate: NetOfferEstimate
+    ) {
+        synchronized(lock) {
+            val workDay = workingDateString
+            val calcAtLocal = currentLocalTimestamp()
+            val file = calcsCsvFileFor(workDay)
+            val writeHeader = !file.exists() || file.length() == 0L
+            file.appendText(
+                buildString {
+                    if (writeHeader) {
+                        appendLine(CALC_CSV_HEADER)
+                    }
+                    appendLine(toCalcCsvRow(offerId, calcAtLocal, workDay, settings, estimate))
                 }
             )
         }
@@ -73,6 +102,9 @@ class OfferLogRepository(private val context: Context) {
     }
 
     fun getTodayCsvFile(): File? = dailyCsvFile.takeIf { it.exists() && it.length() > 0L }
+
+    fun getTodayCalcsCsvFile(): File? =
+        dailyCalcsCsvFile.takeIf { it.exists() && it.length() > 0L }
 
     fun getTodayOfferCount(): Int {
         return readFileLinesDropFirst(getTodayCsvFile()).size
@@ -102,6 +134,7 @@ class OfferLogRepository(private val context: Context) {
     fun clearTodayLogs() {
         synchronized(lock) {
             if (dailyCsvFile.exists()) dailyCsvFile.delete()
+            if (dailyCalcsCsvFile.exists()) dailyCalcsCsvFile.delete()
             if (rawDumpFile.exists()) rawDumpFile.delete()
         }
     }
@@ -115,67 +148,6 @@ class OfferLogRepository(private val context: Context) {
         }
     }
 
-
-    private fun OfferRecord.toCsvRow(workDay: String): String {
-        return listOf(
-            id,
-            capturedAt,
-            workDay,
-            serviceTier,
-            "%.2f".format(upfrontFare),
-            "%.2f".format(bonusAmount),
-            bonusType.orEmpty(),
-            pickupMinutes.toString(),
-            "%.2f".format(pickupMiles),
-            pickupAddress,
-            tripMinutes.toString(),
-            "%.2f".format(tripMiles),
-            dropoffAddress,
-            totalMinutes.toString(),
-            "%.2f".format(totalMiles),
-            "%.2f".format(effectiveHourlyRate),
-            "%.2f".format(dollarsPerTotalMile),
-            passengerRating.displayValue,
-            stopCount.toString(),
-            isScheduled.toString(),
-            dropoffAreaStatus
-        ).joinToString(",") { escapeCsv(it) }
-    }
-
-    private fun parseCsvLine(line: String): List<String> {
-        val result = ArrayList<String>()
-        val current = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val ch = line[i]
-            when {
-                ch == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
-                    current.append('"')
-                    i++
-                }
-                ch == '"' -> inQuotes = !inQuotes
-                ch == ',' && !inQuotes -> {
-                    result.add(current.toString())
-                    current.clear()
-                }
-                else -> current.append(ch)
-            }
-            i++
-        }
-        result.add(current.toString())
-        return result
-    }
-
-    private fun escapeCsv(value: String): String {
-        val needsQuotes = value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")
-        return if (needsQuotes) {
-            "\"${value.replace("\"", "\"\"")}\""
-        } else {
-            value
-        }
-    }
-
     private fun escapeJson(value: String): String {
         return value
             .replace("\\", "\\\\")
@@ -185,12 +157,105 @@ class OfferLogRepository(private val context: Context) {
     }
 
     companion object {
-        private const val WORK_DAY_CUTOFF_HOUR = 5L
+        internal const val WORK_DAY_CUTOFF_HOUR = 5L
 
-        private const val CSV_HEADER =
+        internal const val CSV_HEADER =
             "id,captured_at_local,work_day,service_tier,upfront_fare,bonus_amount,bonus_type," +
                 "pickup_min,pickup_mi,pickup_address,trip_min,trip_mi,dropoff_address," +
                 "total_min,total_mi,eff_hourly_rate,dollars_per_total_mi," +
                 "passenger_rating,stop_count,is_scheduled,dropoff_area_status"
+
+        internal const val CALC_CSV_HEADER =
+            "offer_id,calc_at_local,work_day,fuel_per_mi,other_per_mi," +
+                "time_per_ride_min,time_per_stop_min,time_per_scheduled_min," +
+                "tax_rate_pct,deduction_per_mi,effective_total_min," +
+                "operating_cost,taxable_profit,estimated_tax,net_take_home,net_hourly_rate"
+
+        internal fun toCsvRow(offer: OfferRecord, workDay: String): String {
+            return listOf(
+                offer.id,
+                offer.capturedAt,
+                workDay,
+                offer.serviceTier,
+                "%.2f".format(offer.upfrontFare),
+                "%.2f".format(offer.bonusAmount),
+                offer.bonusType.orEmpty(),
+                offer.pickupMinutes.toString(),
+                "%.2f".format(offer.pickupMiles),
+                offer.pickupAddress,
+                offer.tripMinutes.toString(),
+                "%.2f".format(offer.tripMiles),
+                offer.dropoffAddress,
+                offer.totalMinutes.toString(),
+                "%.2f".format(offer.totalMiles),
+                "%.2f".format(offer.effectiveHourlyRate),
+                "%.2f".format(offer.dollarsPerTotalMile),
+                offer.passengerRating.displayValue,
+                offer.stopCount.toString(),
+                offer.isScheduled.toString(),
+                offer.dropoffAreaStatus
+            ).joinToString(",") { escapeCsv(it) }
+        }
+
+        internal fun toCalcCsvRow(
+            offerId: String,
+            calcAtLocal: String,
+            workDay: String,
+            settings: CostSettings,
+            estimate: NetOfferEstimate
+        ): String {
+            return listOf(
+                offerId,
+                calcAtLocal,
+                workDay,
+                "%.4f".format(settings.fuelPerMile),
+                "%.4f".format(settings.otherPerMile),
+                "%.2f".format(settings.addedTimePerRideMinutes),
+                "%.2f".format(settings.addedTimePerStopMinutes),
+                "%.2f".format(settings.addedTimePerScheduledMinutes),
+                "%.2f".format(settings.marginalTaxRatePercent),
+                "%.4f".format(settings.mileageDeductionPerMile),
+                "%.2f".format(estimate.effectiveTotalMinutes),
+                "%.2f".format(estimate.operatingCost),
+                "%.2f".format(estimate.taxableProfit),
+                "%.2f".format(estimate.estimatedTax),
+                "%.2f".format(estimate.netTakeHome),
+                "%.2f".format(estimate.netHourlyRate)
+            ).joinToString(",") { escapeCsv(it) }
+        }
+
+        internal fun parseCsvLine(line: String): List<String> {
+            val result = ArrayList<String>()
+            val current = StringBuilder()
+            var inQuotes = false
+            var i = 0
+            while (i < line.length) {
+                val ch = line[i]
+                when {
+                    ch == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                        current.append('"')
+                        i++
+                    }
+                    ch == '"' -> inQuotes = !inQuotes
+                    ch == ',' && !inQuotes -> {
+                        result.add(current.toString())
+                        current.clear()
+                    }
+                    else -> current.append(ch)
+                }
+                i++
+            }
+            result.add(current.toString())
+            return result
+        }
+
+        internal fun escapeCsv(value: String): String {
+            val needsQuotes = value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")
+            return if (needsQuotes) {
+                "\"${value.replace("\"", "\"\"")}\""
+            } else {
+                value
+            }
+        }
     }
 }

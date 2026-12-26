@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.skidis.rsocalc.domain.CostCalculator
 import com.skidis.rsocalc.domain.OfferRecord
 import com.skidis.rsocalc.domain.ParseResult
 import com.skidis.rsocalc.parser.LyftOfferParser
@@ -12,11 +13,13 @@ import com.skidis.rsocalc.parser.LyftOfferParser
 class OfferAccessibilityService : AccessibilityService() {
 
     private lateinit var repository: OfferLogRepository
+    private lateinit var costSettingsRepository: CostSettingsRepository
     private val recentFingerprints = LinkedHashMap<String, Long>()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         repository = OfferLogRepository(applicationContext)
+        costSettingsRepository = CostSettingsRepository(applicationContext)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -29,10 +32,6 @@ class OfferAccessibilityService : AccessibilityService() {
             val logJsonlComplete = isJsonlCompleteLoggingEnabled(applicationContext)
             val logJsonlIncomplete = isJsonlIncompleteLoggingEnabled(applicationContext)
             val logJsonlNonOffer = isJsonlNonOfferLoggingEnabled(applicationContext)
-
-            if (!logCsvComplete && !logJsonlComplete && !logJsonlIncomplete && !logJsonlNonOffer) {
-                return
-            }
 
             val nodes = collectAllLyftWindowNodes(event)
             if (nodes.isEmpty()) return
@@ -48,8 +47,12 @@ class OfferAccessibilityService : AccessibilityService() {
                     }
                     recentFingerprints[fingerprint] = now
 
+                    val costSettings = costSettingsRepository.load()
+                    val estimate = CostCalculator.estimate(offer, costSettings)
+
                     if (logCsvComplete) {
                         repository.appendOffer(offer)
+                        repository.appendOfferCalc(offer.id, costSettings, estimate)
                     }
                     if (logJsonlComplete) {
                         logRawIfChanged("Success", nodes)
