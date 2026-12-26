@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.skidis.rsocalc.service.CostSettingsRepository
 import com.skidis.rsocalc.service.OfferLogRepository
 
 enum class AppScreen {
@@ -48,6 +49,8 @@ fun RsoCalcApp() {
     var overlayEnabled by remember { mutableStateOf(true) }
     var audioEnabled by remember { mutableStateOf(false) }
     var selectedProfile by remember { mutableStateOf(PROFILE_OPTIONS.first()) }
+
+    val costRepository = remember { CostSettingsRepository(context) }
 
     fun refreshMainState() {
         serviceEnabled = isOfferServiceEnabled(context)
@@ -93,8 +96,8 @@ fun RsoCalcApp() {
             repository = repository,
             onBack = { currentScreen = AppScreen.Main }
         )
-        AppScreen.Costs -> PlaceholderConfigScreen(
-            title = "Costs",
+        AppScreen.Costs -> CostsScreen(
+            repository = costRepository,
             onBack = { currentScreen = AppScreen.Main }
         )
         AppScreen.Locations -> PlaceholderConfigScreen(
