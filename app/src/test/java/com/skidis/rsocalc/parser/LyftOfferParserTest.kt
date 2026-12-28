@@ -716,4 +716,57 @@ class LyftOfferParserTest {
 
         assertEquals("", offer.dropoffAreaStatus)
     }
+
+    @Test
+    fun `ignores mid-ride destination change card with upfront fare and est rate`() {
+        val nodes = listOf(
+            "Drop-off location changed",
+            "Pickup Completed",
+            "$17.04",
+            "$85.20/hr est. rate for this ride",
+            "4 min • 0.0 mi",
+            "Des Peres Rd, St Louis",
+            "8 min • 3.9 mi",
+            "Conway Rd & Marvilla Ln, St Louis",
+            "Passenger",
+            "5.0",
+            "Lyft"
+        )
+
+        assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
+    }
+
+    @Test
+    fun `ignores card containing Drop-off location changed even without Pickup Completed`() {
+        val nodes = listOf(
+            "Drop-off location changed",
+            "$17.04",
+            "$85.20/hr est. rate for this ride",
+            "4 min • 0.0 mi",
+            "Des Peres Rd, St Louis",
+            "8 min • 3.9 mi",
+            "Conway Rd & Marvilla Ln, St Louis",
+            "5.0",
+            "Lyft"
+        )
+
+        assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
+    }
+
+    @Test
+    fun `ignores card containing Pickup Completed even without Drop-off location changed`() {
+        val nodes = listOf(
+            "Pickup Completed",
+            "16 min • 9.3 mi",
+            "Olive Blvd & Swingley Ridge Rd, Chesterfield",
+            "$17.04",
+            "$45.00/hr est. rate for this ride",
+            "14 min • 9.2 mi",
+            "Aneaus",
+            "4.9",
+            "Lyft"
+        )
+
+        assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
+    }
 }
