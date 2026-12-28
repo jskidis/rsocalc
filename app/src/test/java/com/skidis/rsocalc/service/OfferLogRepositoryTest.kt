@@ -101,11 +101,11 @@ class OfferLogRepositoryTest {
         Assert.assertEquals("offer-uuid-123", cols[0])
         Assert.assertEquals("2026-12-26T18:30:01-06:00", cols[1])
         Assert.assertEquals("2026-12-26", cols[2])
-        Assert.assertEquals("0.0850", cols[3])
-        Assert.assertEquals("0.2000", cols[4])
-        Assert.assertEquals("15.30", cols[8])
-        Assert.assertEquals("0.7600", cols[9])
-        Assert.assertEquals("%.2f".format(estimate.netTakeHome), cols[14])
-        Assert.assertEquals("%.2f".format(estimate.netHourlyRate), cols[15])
+        Assert.assertEquals("%.2f".format(estimate.netTakeHome), cols[3])
+        Assert.assertEquals("%.2f".format(estimate.netHourlyRate), cols[4])
+        Assert.assertEquals("0.0850", cols[9])
+        Assert.assertEquals("0.2000", cols[10])
+        Assert.assertEquals("15.30", cols[11])
+        Assert.assertEquals("0.7600", cols[12])
     }
 }

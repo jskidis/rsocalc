@@ -166,10 +166,11 @@ class OfferLogRepository(private val context: Context) {
                 "passenger_rating,stop_count,is_scheduled,dropoff_area_status"
 
         internal const val CALC_CSV_HEADER =
-            "offer_id,calc_at_local,work_day,fuel_per_mi,other_per_mi," +
-                "time_per_ride_min,time_per_stop_min,time_per_scheduled_min," +
-                "tax_rate_pct,deduction_per_mi,effective_total_min," +
-                "operating_cost,taxable_profit,estimated_tax,net_take_home,net_hourly_rate"
+            "offer_id,calc_at_local,work_day," +
+                "net_take_home,net_hourly_rate,effective_total_min," +
+                "operating_cost,taxable_profit,estimated_tax," +
+                "fuel_per_mi,other_per_mi,tax_rate_pct,deduction_per_mi," +
+                "time_per_ride_min,time_per_stop_min,time_per_scheduled_min"
 
         internal fun toCsvRow(offer: OfferRecord, workDay: String): String {
             return listOf(
@@ -208,19 +209,19 @@ class OfferLogRepository(private val context: Context) {
                 offerId,
                 calcAtLocal,
                 workDay,
-                "%.4f".format(settings.fuelPerMile),
-                "%.4f".format(settings.otherPerMile),
-                "%.2f".format(settings.addedTimePerRideMinutes),
-                "%.2f".format(settings.addedTimePerStopMinutes),
-                "%.2f".format(settings.addedTimePerScheduledMinutes),
-                "%.2f".format(settings.marginalTaxRatePercent),
-                "%.4f".format(settings.mileageDeductionPerMile),
+                "%.2f".format(estimate.netTakeHome),
+                "%.2f".format(estimate.netHourlyRate),
                 "%.2f".format(estimate.effectiveTotalMinutes),
                 "%.2f".format(estimate.operatingCost),
                 "%.2f".format(estimate.taxableProfit),
                 "%.2f".format(estimate.estimatedTax),
-                "%.2f".format(estimate.netTakeHome),
-                "%.2f".format(estimate.netHourlyRate)
+                "%.4f".format(settings.fuelPerMile),
+                "%.4f".format(settings.otherPerMile),
+                "%.2f".format(settings.marginalTaxRatePercent),
+                "%.4f".format(settings.mileageDeductionPerMile),
+                "%.2f".format(settings.addedTimePerRideMinutes),
+                "%.2f".format(settings.addedTimePerStopMinutes),
+                "%.2f".format(settings.addedTimePerScheduledMinutes),
             ).joinToString(",") { escapeCsv(it) }
         }
 
