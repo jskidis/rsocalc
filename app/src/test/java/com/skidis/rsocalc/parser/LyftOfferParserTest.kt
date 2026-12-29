@@ -769,4 +769,136 @@ class LyftOfferParserTest {
 
         assertEquals(ParseResult.NotAnOffer, LyftOfferParser.parse(nodes))
     }
+
+    @Test
+    fun `extracts previous rating into riderStatus`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$10.12",
+            "Incl. $1 bonus",
+            "$46.70/hr est. rate for this ride",
+            "6 min • 1.8 mi",
+            "Blaine & Tower Grove, St Louis",
+            "7 min • 3.5 mi",
+            "Fyler & Jamieson, St Louis",
+            "Drop-off in busy area",
+            "You gave them 5 stars on last ride",
+            "Aaron",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        assertEquals("5 stars last", result.offer.riderStatus)
+        assertFalse(result.offer.isRiderVerified)
+    }
+
+    @Test
+    fun `extracts singular 1 star rating into riderStatus`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$10.12",
+            "$40.00/hr est. rate for this ride",
+            "6 min • 1.8 mi",
+            "Blaine & Tower Grove, St Louis",
+            "7 min • 3.5 mi",
+            "Fyler & Jamieson, St Louis",
+            "You gave them 1 star on last ride",
+            "Aaron",
+            "4.2",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        assertEquals("1 star last", result.offer.riderStatus)
+        assertFalse(result.offer.isRiderVerified)
+    }
+
+    @Test
+    fun `extracts usually ready badge into riderStatus`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$22.04",
+            "Incl. $5.09 in bonuses",
+            "$55.10/hr est. rate for this ride",
+            "14 min • 8.7 mi",
+            "Pennell, St Louis",
+            "22 min • 8.5 mi",
+            "Aldine & Bishop Pl Scott, St Louis",
+            "Drop-off in busy area",
+            "Rider is usually ready at pickup",
+            "Leeann",
+            "4.9",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        assertEquals("Usually ready", result.offer.riderStatus)
+        assertFalse(result.offer.isRiderVerified)
+    }
+
+    @Test
+    fun `sets isRiderVerified without overriding riderStatus`() {
+        val verifiedOnlyNodes = listOf(
+            "Reject ride",
+            "$22.12",
+            "$35.87/hr est. rate for this ride",
+            "11 min • 4.3 mi",
+            "Clayton & Fairborn, St Louis",
+            "26 min • 16.3 mi",
+            "Carmelita & Gladiola, Florissant",
+            "Kyra",
+            "Verified",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+        val bothNodes = listOf(
+            "Reject ride",
+            "$10.06",
+            "$54.87/hr est. rate for this ride",
+            "4 min • 1.6 mi",
+            "Clayton & Concordia, St Louis",
+            "7 min • 2.7 mi",
+            "Delmar & Limit, St Louis",
+            "You gave them 5 stars on last ride",
+            "pascal",
+            "Verified",
+            "5.0",
+            "Lyft",
+            "Accept"
+        )
+
+        val verifiedOnly = LyftOfferParser.parse(verifiedOnlyNodes) as ParseResult.Success
+        assertEquals("", verifiedOnly.offer.riderStatus)
+        assertTrue(verifiedOnly.offer.isRiderVerified)
+
+        val both = LyftOfferParser.parse(bothNodes) as ParseResult.Success
+        assertEquals("5 stars last", both.offer.riderStatus)
+        assertTrue(both.offer.isRiderVerified)
+    }
+
+    @Test
+    fun `leaves riderStatus empty and isRiderVerified false when no rider tags are present`() {
+        val nodes = listOf(
+            "Reject ride",
+            "$12.00",
+            "$36.00/hr est. rate for this ride",
+            "5 min • 1.5 mi",
+            "Clayton & Concordia, St Louis",
+            "10 min • 4.0 mi",
+            "Delmar & Limit, St Louis",
+            "Alex",
+            "4.9",
+            "Lyft",
+            "Accept"
+        )
+
+        val result = LyftOfferParser.parse(nodes) as ParseResult.Success
+        assertEquals("", result.offer.riderStatus)
+        assertFalse(result.offer.isRiderVerified)
+    }
 }

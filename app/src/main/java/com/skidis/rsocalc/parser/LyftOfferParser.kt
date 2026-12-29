@@ -9,13 +9,31 @@ object LyftOfferParser {
 
     private val FARE_REGEX = Regex("""^\$(\d+(?:\.\d{1,2})?)$""")
     private val INLINE_FARE_REGEX = Regex("""\$(\d+(?:\.\d{1,2})?)""")
-    private val PLUS_BONUS_REGEX = Regex("""^\+\$(\d+(?:\.\d{1,2})?)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
-    private val INCL_BONUS_REGEX = Regex("""^Incl\.?\s+\$(\d+(?:\.\d{1,2})?)\s+(?:in\s+)?(.+)$""", RegexOption.IGNORE_CASE)
-    private val LEG_REGEX = Regex("""(\d+)\s*min\s*(?:\(|[•·\-/]\s*)(\d+(?:\.\d+)?)\s*mi\)?""", RegexOption.IGNORE_CASE)
-    private val NAV_STEP_DISTANCE_REGEX = Regex("""^\d+(?:\.\d+)?\s*(?:mi|ft)$""", RegexOption.IGNORE_CASE)
-    private val AVAILABLE_RIDES_REGEX = Regex("""^\d+\s+available\s+rides?$""", RegexOption.IGNORE_CASE)
+    private val PLUS_BONUS_REGEX = Regex(
+        """^\+\$(\d+(?:\.\d{1,2})?)(?:\s+(.*))?$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val INCL_BONUS_REGEX = Regex(
+        """^Incl\.?\s+\$(\d+(?:\.\d{1,2})?)\s+(?:in\s+)?(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val LEG_REGEX = Regex(
+        """(\d+)\s*min\s*(?:\(|[•·\-/]\s*)(\d+(?:\.\d+)?)\s*mi\)?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val NAV_STEP_DISTANCE_REGEX = Regex(
+        """^\d+(?:\.\d+)?\s*(?:mi|ft)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val AVAILABLE_RIDES_REGEX = Regex(
+        """^\d+\s+available\s+rides?$""",
+        RegexOption.IGNORE_CASE
+    )
     private val RATING_REGEX = Regex("""^([1-5]\.\d{1,2})$""")
-    private val STOP_COUNT_REGEX = Regex("""\b(\d+)\s+stops?\b""", RegexOption.IGNORE_CASE)
+    private val STOP_COUNT_REGEX = Regex(
+        """\b(\d+)\s+stops?\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val STREET_HINT_REGEX = Regex(
         """(\b\d{1,5}\s+[A-Za-z0-9.\s]+|\b(?:St|Ave|Rd|Blvd|Dr|Ln|Way|Pkwy|Hwy|Ct|Cir|Pl|Ter|Airport|Terminal|Station)\b|&)""",
         RegexOption.IGNORE_CASE
@@ -26,6 +44,10 @@ object LyftOfferParser {
     )
     private val DROPOFF_AREA_BUSY_REGEX = Regex(
         """^drop[\s-]?off\s+in\s+(?:a\s+)?busy\s+(?:area|zone)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val RIDER_LAST_RATING_REGEX = Regex(
+        """^you\s+gave\s+them\s+(\d+)\s+stars?\s+on\s+last\s+ride$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -125,6 +147,8 @@ object LyftOfferParser {
             dropoffLegIdx = finalDropoffLeg.index
         )
         val dropoffAreaStatus = extractDropoffAreaStatus(offerNodes)
+        val riderStatus = extractRiderStatus(offerNodes)
+        val isRiderVerified = offerNodes.any { it.equals("Verified", ignoreCase = true) }
 
         val record = OfferRecord(
             id = UUID.randomUUID().toString(),
@@ -139,6 +163,8 @@ object LyftOfferParser {
             tripMiles = tripMiles,
             dropoffAddress = dropoffAddr,
             dropoffAreaStatus = dropoffAreaStatus,
+            riderStatus = riderStatus,
+            isRiderVerified = isRiderVerified,
             passengerRating = rating,
             stopCount = stopCount,
             isScheduled = isScheduled,
@@ -339,6 +365,19 @@ object LyftOfferParser {
             }
             if (DROPOFF_AREA_BUSY_REGEX.matches(node)) {
                 return "busy"
+            }
+        }
+        return ""
+    }
+
+    private fun extractRiderStatus(offerNodes: List<String>): String {
+        for (node in offerNodes) {
+            RIDER_LAST_RATING_REGEX.matchEntire(node)?.let { match ->
+                val stars = match.groupValues[1]
+                return if (stars == "1") "1 star last" else "$stars stars last"
+            }
+            if (node.equals("Rider is usually ready at pickup", ignoreCase = true)) {
+                return "Usually ready"
             }
         }
         return ""

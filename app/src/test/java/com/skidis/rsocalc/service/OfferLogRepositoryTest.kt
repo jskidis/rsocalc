@@ -6,19 +6,18 @@ import com.skidis.rsocalc.domain.OfferRecord
 import com.skidis.rsocalc.domain.PassengerRating
 import org.junit.Assert
 import org.junit.Test
-import kotlin.collections.get
 
 class OfferLogRepositoryTest {
 
     @Test
-    fun `offer csv header has 21 columns ending in dropoff_area_status without is_ride_switch`() {
+    fun `offer csv header has 23 columns ending in dropoff_area_status without is_ride_switch`() {
         val headers = OfferLogRepository.CSV_HEADER.split(",")
 
-        Assert.assertEquals(21, headers.size)
+        Assert.assertEquals(23, headers.size)
         Assert.assertEquals("id", headers[0])
         Assert.assertEquals("captured_at_local", headers[1])
         Assert.assertEquals("upfront_fare", headers[4])
-        Assert.assertEquals("dropoff_area_status", headers.last())
+        Assert.assertEquals("is_rider_verified", headers.last())
         Assert.assertFalse(headers.contains("is_ride_switch"))
     }
 

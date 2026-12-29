@@ -163,8 +163,8 @@ class OfferLogRepository(private val context: Context) {
             "id,captured_at_local,work_day,service_tier,upfront_fare,bonus_amount,bonus_type," +
                 "pickup_min,pickup_mi,pickup_address,trip_min,trip_mi,dropoff_address," +
                 "total_min,total_mi,eff_hourly_rate,dollars_per_total_mi," +
-                "passenger_rating,stop_count,is_scheduled,dropoff_area_status"
-
+                "passenger_rating,stop_count,is_scheduled,dropoff_area_status," +
+                "rider_status,is_rider_verified"
         internal const val CALC_CSV_HEADER =
             "offer_id,calc_at_local,work_day," +
                 "net_take_home,net_hourly_rate,effective_total_min," +
@@ -194,7 +194,9 @@ class OfferLogRepository(private val context: Context) {
                 offer.passengerRating.displayValue,
                 offer.stopCount.toString(),
                 offer.isScheduled.toString(),
-                offer.dropoffAreaStatus
+                offer.dropoffAreaStatus,
+                offer.riderStatus,
+                offer.isRiderVerified.toString()
             ).joinToString(",") { escapeCsv(it) }
         }
 

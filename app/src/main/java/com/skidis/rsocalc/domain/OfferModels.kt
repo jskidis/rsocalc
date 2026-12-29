@@ -33,6 +33,8 @@ data class OfferRecord(
     val tripMiles: Double,
     val dropoffAddress: String,
     val dropoffAreaStatus: String = "",
+    val riderStatus: String = "",
+    val isRiderVerified: Boolean = false,
     val passengerRating: PassengerRating = PassengerRating.Unknown,
     val stopCount: Int = 0,
     val isScheduled: Boolean = false,
