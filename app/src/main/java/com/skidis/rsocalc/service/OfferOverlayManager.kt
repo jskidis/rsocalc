@@ -49,9 +49,10 @@ data class OverlayData(
         }
 
         private fun colorForNetHourly(rate: Double): Int = when {
-            rate >= 35.0 -> Color.parseColor("#2E7D32") // Dark Green
-            rate >= 28.0 -> Color.parseColor("#66BB6A") // Green
-            rate >= 22.0 -> Color.parseColor("#FBC02D") // Yellow
+            rate >= 34.5 -> Color.parseColor("#2E7D32") // Dark Green
+            rate >= 27.5 -> Color.parseColor("#66BB6A") // Green
+            rate >= 22.5 -> Color.parseColor("#FBC02D") // Yellow
+            rate >= 17.5 -> Color.parseColor("#F28510") // Orange
             else -> Color.parseColor("#EF5350")         // Red
         }
     }

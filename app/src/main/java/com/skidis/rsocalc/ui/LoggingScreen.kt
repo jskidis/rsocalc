@@ -2,6 +2,10 @@ package com.skidis.rsocalc.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,8 +26,13 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.skidis.rsocalc.domain.CostCalculator
+import com.skidis.rsocalc.service.CostSettingsRepository
 import com.skidis.rsocalc.service.OfferAccessibilityService
 import com.skidis.rsocalc.service.OfferLogRepository
+import com.skidis.rsocalc.service.OfferOverlayManager
+import com.skidis.rsocalc.service.OverlayData
+import com.skidis.rsocalc.service.SimulatedOffers
 
 @Composable
 fun LoggingScreen(
@@ -32,6 +41,11 @@ fun LoggingScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val costSettingsRepository = remember { CostSettingsRepository(context.applicationContext) }
+    val overlayManager = remember { OfferOverlayManager(context.applicationContext) }
+    val handler = remember { Handler(Looper.getMainLooper()) }
+    var nextFixtureIndex by remember { mutableIntStateOf(0) }
 
     var csvCompleteEnabled by remember {
         mutableStateOf(OfferAccessibilityService.isCsvCompleteLoggingEnabled(context))
@@ -60,7 +74,9 @@ fun LoggingScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     Column(
@@ -152,6 +168,50 @@ fun LoggingScreen(
             ) {
                 Text("Refresh")
             }
+        }
+
+        val nextFixture = SimulatedOffers.all[nextFixtureIndex]
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = {
+                    if (!Settings.canDrawOverlays(context)) {
+                        Toast.makeText(
+                            context,
+                            "Grant overlay permission first.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(intent)
+                        return@OutlinedButton
+                    }
+
+                    val fixture = SimulatedOffers.all[nextFixtureIndex]
+                    nextFixtureIndex = (nextFixtureIndex + 1) % SimulatedOffers.all.size
+
+                    Toast.makeText(
+                        context,
+                        "Showing in 3s: ${fixture.label}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    handler.postDelayed({
+                        val settings = costSettingsRepository.load()
+                        val estimate = CostCalculator.estimate(fixture.offer, settings)
+                        overlayManager.show(OverlayData.from(fixture.offer, estimate))
+                    }, 3_000L)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Simulate Overlay (3s delay)")
+            }
+            Text(
+                text = "Next: ${nextFixture.label} (${nextFixtureIndex + 1}/${SimulatedOffers.all.size})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Text(
