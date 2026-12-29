@@ -6,6 +6,10 @@ import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -24,36 +28,61 @@ data class OverlayData(
     val netHourlyColor: Int,
     val upfrontFareRounded: Int,
     val ratingText: String,
+    val ratingColor: Int,
+    val ratingTextColor: Int,
     val stopCount: Int,
     val isScheduled: Boolean,
     val pickupMinutes: Int,
-    val tripMinutes: Int
+    val totalMinutes: Int
 ) {
     companion object {
+        private const val COLOR_DARK_GREEN = 0xFF2E7D32.toInt()
+        private const val COLOR_GREEN = 0xFF66BB6A.toInt()
+        private const val COLOR_YELLOW = 0xFFFBC02D.toInt()
+        private const val COLOR_ORANGE = 0xFFFB8C00.toInt()
+        private const val COLOR_RED = 0xFFEF5350.toInt()
+
+        private const val COLOR_TEXT_DARK = 0xFF111111.toInt()
+        private const val COLOR_TEXT_LIGHT = 0xFFFFFFFF.toInt()
+
         fun from(offer: OfferRecord, estimate: NetOfferEstimate): OverlayData {
             val ratingText = when (val r = offer.passengerRating) {
                 is PassengerRating.Rated -> "%.1f".format(r.score)
                 PassengerRating.New -> "NEW"
-                PassengerRating.Unknown -> "—"
+                PassengerRating.Unknown -> "?"
             }
+            val (ratingColor, ratingTextColor) = colorsForRating(offer.passengerRating)
             return OverlayData(
                 netHourlyRounded = estimate.netHourlyRate.roundToInt(),
                 netHourlyColor = colorForNetHourly(estimate.netHourlyRate),
                 upfrontFareRounded = offer.upfrontFare.roundToInt(),
                 ratingText = ratingText,
+                ratingColor = ratingColor,
+                ratingTextColor = ratingTextColor,
                 stopCount = offer.stopCount,
                 isScheduled = offer.isScheduled,
                 pickupMinutes = offer.pickupMinutes,
-                tripMinutes = offer.tripMinutes
+                totalMinutes = offer.totalMinutes
             )
         }
 
         private fun colorForNetHourly(rate: Double): Int = when {
-            rate >= 34.5 -> Color.parseColor("#2E7D32") // Dark Green
-            rate >= 27.5 -> Color.parseColor("#66BB6A") // Green
-            rate >= 22.5 -> Color.parseColor("#FBC02D") // Yellow
-            rate >= 17.5 -> Color.parseColor("#F28510") // Orange
-            else -> Color.parseColor("#EF5350")         // Red
+            rate >= 34.5 -> COLOR_DARK_GREEN
+            rate >= 27.5 -> COLOR_GREEN
+            rate >= 22.5 -> COLOR_YELLOW
+            rate >= 17.5 -> COLOR_ORANGE // Material Orange 600
+            else -> COLOR_RED
+        }
+
+        private fun colorsForRating(rating: PassengerRating): Pair<Int, Int> = when (rating) {
+            PassengerRating.New, PassengerRating.Unknown -> COLOR_YELLOW to COLOR_TEXT_DARK
+            is PassengerRating.Rated -> when {
+                rating.score >= 4.95 -> COLOR_DARK_GREEN to COLOR_TEXT_LIGHT
+                rating.score >= 4.85 -> COLOR_GREEN to COLOR_TEXT_DARK
+                rating.score >= 4.75 -> COLOR_YELLOW to COLOR_TEXT_DARK
+                rating.score >= 4.65 -> COLOR_ORANGE to COLOR_TEXT_DARK
+                else -> COLOR_RED to COLOR_TEXT_LIGHT
+            }
         }
     }
 }
@@ -110,13 +139,36 @@ class OfferOverlayManager(private val context: Context) {
     }
 
     private fun bind(view: View, data: OverlayData) {
-        val tvNetHourly = view.findViewById<TextView>(R.id.tv_net_hourly)
-        tvNetHourly.text = "$${data.netHourlyRounded}"
-        tvNetHourly.setTextColor(data.netHourlyColor)
+        val mutedColor = Color.parseColor("#B0FFFFFF")
 
-        view.findViewById<TextView>(R.id.tv_upfront_fare).text = "$${data.upfrontFareRounded}"
-        view.findViewById<TextView>(R.id.tv_rating).text = data.ratingText
-        view.findViewById<TextView>(R.id.tv_pu_do_min).text = "${data.pickupMinutes} / ${data.tripMinutes}m"
+        val tvNetHourly = view.findViewById<TextView>(R.id.tv_net_hourly)
+        tvNetHourly.setTextColor(data.netHourlyColor)
+        tvNetHourly.text = buildLabeledValue(
+            prefix = "Net: ",
+            value = "$${data.netHourlyRounded}",
+            suffix = "/hr",
+            labelColor = mutedColor
+        )
+
+        val tvUpfrontFare = view.findViewById<TextView>(R.id.tv_upfront_fare)
+        tvUpfrontFare.text = buildLabeledValue(
+            prefix = "Fare: ",
+            value = "$${data.upfrontFareRounded}",
+            labelColor = mutedColor
+        )
+
+        view.findViewById<ImageView>(R.id.iv_star).setColorFilter(data.ratingColor)
+        val tvRating = view.findViewById<TextView>(R.id.tv_rating)
+        tvRating.text = data.ratingText
+        tvRating.setTextColor(data.ratingTextColor)
+
+        val tvPuTot = view.findViewById<TextView>(R.id.tv_pu_do_min)
+        tvPuTot.text = buildLabeledValue(
+            prefix = "PU/Tot: ",
+            value = "${data.pickupMinutes} / ${data.totalMinutes}",
+            suffix = " min",
+            labelColor = mutedColor
+        )
 
         val ivStopScheduled = view.findViewById<ImageView>(R.id.iv_stop_scheduled)
         val tvStopCount = view.findViewById<TextView>(R.id.tv_stop_count)
@@ -143,6 +195,29 @@ class OfferOverlayManager(private val context: Context) {
                 tvStopCount.visibility = View.GONE
             }
         }
+    }
+
+    private fun buildLabeledValue(
+        prefix: String = "",
+        value: String,
+        suffix: String = "",
+        labelColor: Int
+    ): CharSequence {
+        val sb = SpannableStringBuilder()
+        if (prefix.isNotEmpty()) {
+            val start = sb.length
+            sb.append(prefix)
+            sb.setSpan(RelativeSizeSpan(0.55f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(labelColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        sb.append(value)
+        if (suffix.isNotEmpty()) {
+            val start = sb.length
+            sb.append(suffix)
+            sb.setSpan(RelativeSizeSpan(0.55f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(labelColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
     }
 
     private fun hideInternal() {
