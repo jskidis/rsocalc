@@ -3,6 +3,7 @@ package com.skidis.rsocalc.ui
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
@@ -18,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.skidis.rsocalc.service.CostSettingsRepository
+import com.skidis.rsocalc.service.OfferAccessibilityService
 import com.skidis.rsocalc.service.OfferLogRepository
 
 enum class AppScreen {
@@ -45,8 +47,14 @@ fun RsoCalcApp() {
     var serviceEnabled by remember { mutableStateOf(isOfferServiceEnabled(context)) }
     var lastOfferSummary by remember { mutableStateOf(repository.getLastOfferSummary()) }
 
-    // Placeholder states for upcoming cards (#6, #7, #9/#10)
-    var overlayEnabled by remember { mutableStateOf(true) }
+    var overlayEnabled by remember {
+        mutableStateOf(
+            OfferAccessibilityService.isOverlayEnabled(context) &&
+                Settings.canDrawOverlays(context)
+        )
+    }
+
+    // Placeholder states for upcoming cards (#7, #9/#10)
     var audioEnabled by remember { mutableStateOf(false) }
     var selectedProfile by remember { mutableStateOf(PROFILE_OPTIONS.first()) }
 
@@ -54,6 +62,14 @@ fun RsoCalcApp() {
 
     fun refreshMainState() {
         serviceEnabled = isOfferServiceEnabled(context)
+        val hasOverlayPermission = Settings.canDrawOverlays(context)
+        val prefOverlayEnabled = OfferAccessibilityService.isOverlayEnabled(context)
+        if (prefOverlayEnabled && !hasOverlayPermission) {
+            OfferAccessibilityService.setOverlayEnabled(context, false)
+            overlayEnabled = false
+        } else {
+            overlayEnabled = prefOverlayEnabled
+        }
         lastOfferSummary = repository.getLastOfferSummary()
     }
 
@@ -84,7 +100,18 @@ fun RsoCalcApp() {
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             },
             overlayEnabled = overlayEnabled,
-            onOverlayEnabledChange = { overlayEnabled = it },
+            onOverlayEnabledChange = { enable ->
+                if (enable && !Settings.canDrawOverlays(context)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(intent)
+                } else {
+                    OfferAccessibilityService.setOverlayEnabled(context, enable)
+                    overlayEnabled = enable
+                }
+            },
             audioEnabled = audioEnabled,
             onAudioEnabledChange = { audioEnabled = it },
             selectedProfile = selectedProfile,

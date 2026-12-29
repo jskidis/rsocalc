@@ -13,12 +13,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.skidis.rsocalc.BuildConfig
 import com.skidis.rsocalc.service.OfferLogRepository
+import java.time.Duration
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.Duration
-import java.time.Instant
-
 
 @Composable
 fun MainScreen(
@@ -52,7 +51,7 @@ fun MainScreen(
             onClick = onOpenAccessibilitySettings
         )
 
-        // 2. Primary controls: Big Overlay switch + Audio switch (placeholder)
+        // 2. Primary controls: Big Overlay switch + Audio switch (Audio placeholder)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -61,12 +60,14 @@ fun MainScreen(
                 label = "Overlay",
                 checked = overlayEnabled,
                 onCheckedChange = onOverlayEnabledChange,
+                statusText = if (overlayEnabled) "ON" else "OFF",
                 modifier = Modifier.weight(1f)
             )
             PrimaryToggleCard(
                 label = "Audio",
                 checked = audioEnabled,
                 onCheckedChange = onAudioEnabledChange,
+                statusText = if (audioEnabled) "ON (placeholder)" else "OFF (placeholder)",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -192,7 +193,9 @@ private fun AccessibilityStatusPill(
                 text = if (serviceEnabled) "Accessibility Service: ACTIVE" else "Accessibility Service: OFF - Tap to Enable",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             )
             Text(
                 text = "Settings →",
@@ -207,6 +210,7 @@ private fun PrimaryToggleCard(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    statusText: String = if (checked) "ON" else "OFF",
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -229,7 +233,7 @@ private fun PrimaryToggleCard(
                 onCheckedChange = onCheckedChange
             )
             Text(
-                text = if (checked) "ON (placeholder)" else "OFF (placeholder)",
+                text = statusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

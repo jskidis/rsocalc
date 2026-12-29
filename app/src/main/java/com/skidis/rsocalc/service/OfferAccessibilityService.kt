@@ -14,12 +14,21 @@ class OfferAccessibilityService : AccessibilityService() {
 
     private lateinit var repository: OfferLogRepository
     private lateinit var costSettingsRepository: CostSettingsRepository
+    private lateinit var overlayManager: OfferOverlayManager
     private val recentFingerprints = LinkedHashMap<String, Long>()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         repository = OfferLogRepository(applicationContext)
         costSettingsRepository = CostSettingsRepository(applicationContext)
+        overlayManager = OfferOverlayManager(applicationContext)
+    }
+
+    override fun onDestroy() {
+        if (::overlayManager.isInitialized) {
+            overlayManager.dismiss()
+        }
+        super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -49,6 +58,10 @@ class OfferAccessibilityService : AccessibilityService() {
 
                     val costSettings = costSettingsRepository.load()
                     val estimate = CostCalculator.estimate(offer, costSettings)
+
+                    if (isOverlayEnabled(applicationContext)) {
+                        overlayManager.show(OverlayData.from(offer, estimate))
+                    }
 
                     if (logCsvComplete) {
                         repository.appendOffer(offer)
@@ -162,6 +175,19 @@ class OfferAccessibilityService : AccessibilityService() {
         private const val KEY_JSONL_COMPLETE_ENABLED = "jsonl_complete_enabled"
         private const val KEY_JSONL_INCOMPLETE_ENABLED = "jsonl_incomplete_enabled"
         private const val KEY_JSONL_NON_OFFER_ENABLED = "jsonl_non_offer_enabled"
+        private const val KEY_OVERLAY_ENABLED = "overlay_enabled"
+
+        fun isOverlayEnabled(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_OVERLAY_ENABLED, false)
+        }
+
+        fun setOverlayEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_OVERLAY_ENABLED, enabled)
+                .apply()
+        }
 
         fun isCsvCompleteLoggingEnabled(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
