@@ -573,7 +573,7 @@ class LyftOfferParserTest {
         assertTrue(result is ParseResult.Success)
         val offer = (result as ParseResult.Success).offer
 
-        assertEquals("busy", offer.dropoffAreaStatus)
+        assertEquals("Busy", offer.dropoffAreaStatus)
         assertEquals("Exuma & Managua, St Louis", offer.dropoffAddress)
     }
 

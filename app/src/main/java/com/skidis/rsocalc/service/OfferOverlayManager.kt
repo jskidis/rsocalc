@@ -35,7 +35,11 @@ data class OverlayData(
     val pickupMinutes: Int,
     val totalMinutes: Int,
     val dropoffText: String,
-    val pickupText: String
+    val pickupText: String,
+    val dropoffStatusText: String,
+    val dropoffStatusColor: Int,
+    val riderStatusText: String,
+    val riderStatusColor: Int
 ) {
     companion object {
         private const val COLOR_DARK_GREEN = 0xFF2E7D32.toInt()
@@ -46,6 +50,7 @@ data class OverlayData(
 
         private const val COLOR_TEXT_DARK = 0xFF111111.toInt()
         private const val COLOR_TEXT_LIGHT = 0xFFFFFFFF.toInt()
+        private const val COLOR_TEXT_MUTED = 0xFFD0D0D0.toInt()
 
         fun from(offer: OfferRecord, estimate: NetOfferEstimate): OverlayData {
             val ratingText = when (val r = offer.passengerRating) {
@@ -54,6 +59,10 @@ data class OverlayData(
                 PassengerRating.Unknown -> "?"
             }
             val (ratingColor, ratingTextColor) = colorsForRating(offer.passengerRating)
+            val dropoffStatus = offer.dropoffAreaStatus.trim()
+            val riderStatus = offer.riderStatus.trim().ifEmpty {
+                if (!offer.isRiderVerified) "Not verified" else ""
+            }
             return OverlayData(
                 netHourlyRounded = estimate.netHourlyRate.roundToInt(),
                 netHourlyColor = colorForNetHourly(estimate.netHourlyRate),
@@ -66,7 +75,11 @@ data class OverlayData(
                 pickupMinutes = offer.pickupMinutes,
                 totalMinutes = offer.totalMinutes,
                 dropoffText = offer.dropoffAddress,
-                pickupText = offer.pickupAddress
+                pickupText = offer.pickupAddress,
+                dropoffStatusText = dropoffStatus,
+                dropoffStatusColor = colorForDropoffStatus(dropoffStatus),
+                riderStatusText = riderStatus,
+                riderStatusColor = colorForRiderStatus(riderStatus)
             )
         }
 
@@ -76,6 +89,20 @@ data class OverlayData(
             rate >= 22.5 -> COLOR_YELLOW
             rate >= 17.5 -> COLOR_ORANGE // Material Orange 600
             else -> COLOR_RED
+        }
+
+        private fun colorForDropoffStatus(status: String): Int = when {
+            status.contains("bonus", ignoreCase = true) -> COLOR_GREEN
+            status.contains("busy", ignoreCase = true) -> COLOR_YELLOW
+            else -> COLOR_TEXT_MUTED
+        }
+
+        private fun colorForRiderStatus(status: String): Int = when {
+            status.contains("5 star", ignoreCase = true) -> COLOR_GREEN
+            status.contains("usually ready", ignoreCase = true) -> COLOR_GREEN
+            status.contains("4 star", ignoreCase = true) -> COLOR_YELLOW
+            status.equals("Not verified", ignoreCase = true) -> COLOR_YELLOW
+            else -> COLOR_TEXT_MUTED
         }
 
         private fun colorsForRating(rating: PassengerRating): Pair<Int, Int> = when (rating) {
@@ -200,6 +227,37 @@ class OfferOverlayManager(private val context: Context) {
             labelColor = mutedColor,
             labelScale = 0.8f
         )
+
+        val hasDropoffStatus = data.dropoffStatusText.isNotEmpty()
+        val hasRiderStatus = data.riderStatusText.isNotEmpty()
+        val statusDivider = view.findViewById<View>(R.id.status_divider)
+        val rowStatus = view.findViewById<View>(R.id.row_status)
+
+        if (!hasDropoffStatus && !hasRiderStatus) {
+            statusDivider.visibility = View.GONE
+            rowStatus.visibility = View.GONE
+        } else {
+            statusDivider.visibility = View.VISIBLE
+            rowStatus.visibility = View.VISIBLE
+
+            val tvDropoffStatus = view.findViewById<TextView>(R.id.tv_dropoff_status)
+            if (hasDropoffStatus) {
+                tvDropoffStatus.text = data.dropoffStatusText
+                tvDropoffStatus.setTextColor(data.dropoffStatusColor)
+                tvDropoffStatus.visibility = View.VISIBLE
+            } else {
+                tvDropoffStatus.visibility = View.INVISIBLE
+            }
+
+            val tvRiderStatus = view.findViewById<TextView>(R.id.tv_rider_status)
+            if (hasRiderStatus) {
+                tvRiderStatus.text = data.riderStatusText
+                tvRiderStatus.setTextColor(data.riderStatusColor)
+                tvRiderStatus.visibility = View.VISIBLE
+            } else {
+                tvRiderStatus.visibility = View.INVISIBLE
+            }
+        }
 
         val ivStopScheduled = view.findViewById<ImageView>(R.id.iv_stop_scheduled)
         val tvStopCount = view.findViewById<TextView>(R.id.tv_stop_count)

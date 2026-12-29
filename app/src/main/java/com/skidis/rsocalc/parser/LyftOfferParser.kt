@@ -364,7 +364,7 @@ object LyftOfferParser {
                 return match.groupValues[1]
             }
             if (DROPOFF_AREA_BUSY_REGEX.matches(node)) {
-                return "busy"
+                return "Busy"
             }
         }
         return ""

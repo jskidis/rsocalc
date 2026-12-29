@@ -176,10 +176,58 @@
       android:layout_marginTop="6dp"
       android:ellipsize="end"
       android:includeFontPadding="false"
+      android:lineSpacingExtra="2dp"
       android:maxLines="2"
       android:text="DO: N Leonard &amp; Washington, St Louis"
       android:textColor="#FFFFFFFF"
       android:textSize="20sp"
       android:textStyle="bold" />
+
+    <!-- Subtle divider above status row (collapsed when both statuses are empty) -->
+    <View
+      android:id="@+id/status_divider"
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginTop="8dp"
+      android:background="#26FFFFFF"
+      android:visibility="gone" />
+
+    <!-- Row 5: Drop-off Status (left col) | Rider Status / Verified (right col) -->
+    <LinearLayout
+      android:id="@+id/row_status"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+      <TextView
+        android:id="@+id/tv_dropoff_status"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.15"
+        android:ellipsize="end"
+        android:gravity="start|center_vertical"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="25% bonus"
+        android:textColor="#FF66BB6A"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+      <TextView
+        android:id="@+id/tv_rider_status"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:gravity="start|center_vertical"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Usually Ready"
+        android:textColor="#FFD0D0D0"
+        android:textSize="15sp" />
+    </LinearLayout>
   </LinearLayout>
 </FrameLayout>
