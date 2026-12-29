@@ -4,7 +4,9 @@ import com.skidis.rsocalc.domain.CostCalculator
 import com.skidis.rsocalc.domain.CostSettings
 import com.skidis.rsocalc.domain.OfferRecord
 import com.skidis.rsocalc.domain.PassengerRating
-import org.junit.Assert
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+
 import org.junit.Test
 
 class OfferLogRepositoryTest {
@@ -13,12 +15,12 @@ class OfferLogRepositoryTest {
     fun `offer csv header has 23 columns ending in dropoff_area_status without is_ride_switch`() {
         val headers = OfferLogRepository.CSV_HEADER.split(",")
 
-        Assert.assertEquals(23, headers.size)
-        Assert.assertEquals("id", headers[0])
-        Assert.assertEquals("captured_at_local", headers[1])
-        Assert.assertEquals("upfront_fare", headers[4])
-        Assert.assertEquals("is_rider_verified", headers.last())
-        Assert.assertFalse(headers.contains("is_ride_switch"))
+        assertEquals(23, headers.size)
+        assertEquals("id", headers[0])
+        assertEquals("captured_at_local", headers[1])
+        assertEquals("upfront_fare", headers[4])
+        assertEquals("is_rider_verified", headers.last())
+        assertFalse(headers.contains("is_ride_switch"))
     }
 
     @Test
@@ -46,18 +48,18 @@ class OfferLogRepositoryTest {
         val cols = OfferLogRepository.parseCsvLine(row)
         val headers = OfferLogRepository.CSV_HEADER.split(",")
 
-        Assert.assertEquals(headers.size, cols.size)
-        Assert.assertEquals("offer-uuid-123", cols[0])
+        assertEquals(headers.size, cols.size)
+        assertEquals("offer-uuid-123", cols[0])
         // Indices relied on by getLastOfferSummary()
-        Assert.assertEquals("2026-12-26T18:30:00-06:00", cols[1])
-        Assert.assertEquals("18.50", cols[4])
-        Assert.assertEquals("Bonus, \"Peak\"", cols[6])
-        Assert.assertEquals("100 Main St, St Louis", cols[9])
-        Assert.assertEquals("200 \"Grand\" Ave, St Louis", cols[12])
-        Assert.assertEquals("4.95", cols[17])
-        Assert.assertEquals("1", cols[18])
-        Assert.assertEquals("true", cols[19])
-        Assert.assertEquals("10%", cols[20])
+        assertEquals("2026-12-26T18:30:00-06:00", cols[1])
+        assertEquals("18.50", cols[4])
+        assertEquals("Bonus, \"Peak\"", cols[6])
+        assertEquals("100 Main St, St Louis", cols[9])
+        assertEquals("200 \"Grand\" Ave, St Louis", cols[12])
+        assertEquals("4.95", cols[17])
+        assertEquals("1", cols[18])
+        assertEquals("true", cols[19])
+        assertEquals("10%", cols[20])
     }
 
     @Test
@@ -95,16 +97,16 @@ class OfferLogRepositoryTest {
         )
         val cols = OfferLogRepository.parseCsvLine(row)
 
-        Assert.assertEquals(16, headers.size)
-        Assert.assertEquals(headers.size, cols.size)
-        Assert.assertEquals("offer-uuid-123", cols[0])
-        Assert.assertEquals("2026-12-26T18:30:01-06:00", cols[1])
-        Assert.assertEquals("2026-12-26", cols[2])
-        Assert.assertEquals("%.2f".format(estimate.netTakeHome), cols[3])
-        Assert.assertEquals("%.2f".format(estimate.netHourlyRate), cols[4])
-        Assert.assertEquals("0.0850", cols[9])
-        Assert.assertEquals("0.2000", cols[10])
-        Assert.assertEquals("15.30", cols[11])
-        Assert.assertEquals("0.7600", cols[12])
+        assertEquals(16, headers.size)
+        assertEquals(headers.size, cols.size)
+        assertEquals("offer-uuid-123", cols[0])
+        assertEquals("2026-12-26T18:30:01-06:00", cols[1])
+        assertEquals("2026-12-26", cols[2])
+        assertEquals("%.2f".format(estimate.netTakeHome), cols[3])
+        assertEquals("%.2f".format(estimate.netHourlyRate), cols[4])
+        assertEquals("0.0850", cols[9])
+        assertEquals("0.2000", cols[10])
+        assertEquals("15.30", cols[11])
+        assertEquals("0.7600", cols[12])
     }
 }
