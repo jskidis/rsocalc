@@ -56,7 +56,7 @@ object SimulatedOffers {
                 pickupAddress = "Des Peres, St Louis",
                 tripMinutes = 6,
                 tripMiles = 2.1,
-                dropoffAddress = "Kirkham & N Sappington, St Louis",
+                dropoffAddress = "Cote Brilliante & N Kingshighway, St Louis",
                 passengerRating = PassengerRating.New,
                 stopCount = 0,
                 isScheduled = true
@@ -73,7 +73,7 @@ object SimulatedOffers {
                 pickupAddress = "Manchester & Pointe, St Louis",
                 tripMinutes = 22,
                 tripMiles = 11.0,
-                dropoffAddress = "Bahnfyre & Marromet, St Louis",
+                dropoffAddress = "Town & Four Dr & Town & Four Parkway Dr, St Louis",
                 passengerRating = PassengerRating.Unknown,
                 stopCount = 1,
                 isScheduled = true

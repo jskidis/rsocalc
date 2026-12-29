@@ -147,5 +147,39 @@
         android:textSize="22sp"
         android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Subtle divider between metrics and locations -->
+    <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginTop="8dp"
+      android:background="#26FFFFFF" />
+
+    <!-- Row 3: Pickup Detail -->
+    <TextView
+      android:id="@+id/tv_pickup_detail"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:ellipsize="end"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:text="PU: East &amp; South, St Louis"
+      android:textColor="#FFD0D0D0"
+      android:textSize="16sp" />
+
+    <!-- Row 4: Drop-off Detail (higher priority, slightly larger/brighter) -->
+    <TextView
+      android:id="@+id/tv_dropoff_detail"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:ellipsize="end"
+      android:includeFontPadding="false"
+      android:maxLines="2"
+      android:text="DO: N Leonard &amp; Washington, St Louis"
+      android:textColor="#FFFFFFFF"
+      android:textSize="20sp"
+      android:textStyle="bold" />
   </LinearLayout>
 </FrameLayout>

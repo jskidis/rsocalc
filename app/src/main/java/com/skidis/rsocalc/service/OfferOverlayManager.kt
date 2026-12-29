@@ -33,7 +33,9 @@ data class OverlayData(
     val stopCount: Int,
     val isScheduled: Boolean,
     val pickupMinutes: Int,
-    val totalMinutes: Int
+    val totalMinutes: Int,
+    val dropoffText: String,
+    val pickupText: String
 ) {
     companion object {
         private const val COLOR_DARK_GREEN = 0xFF2E7D32.toInt()
@@ -62,7 +64,9 @@ data class OverlayData(
                 stopCount = offer.stopCount,
                 isScheduled = offer.isScheduled,
                 pickupMinutes = offer.pickupMinutes,
-                totalMinutes = offer.totalMinutes
+                totalMinutes = offer.totalMinutes,
+                dropoffText = offer.dropoffAddress,
+                pickupText = offer.pickupAddress
             )
         }
 
@@ -98,6 +102,17 @@ class OfferOverlayManager(private val context: Context) {
     fun show(data: OverlayData) {
         if (!Settings.canDrawOverlays(context)) return
         mainHandler.post { showInternal(data) }
+    }
+
+    /**
+     * Rebinds an already-visible overlay in place (e.g., when async area lookup completes)
+     * without re-opening a dismissed overlay or resetting the auto-dismiss timer.
+     */
+    fun update(data: OverlayData) {
+        mainHandler.post {
+            val view = overlayView ?: return@post
+            bind(view, data)
+        }
     }
 
     fun dismiss() {
@@ -170,6 +185,22 @@ class OfferOverlayManager(private val context: Context) {
             labelColor = mutedColor
         )
 
+        val tvDropoff = view.findViewById<TextView>(R.id.tv_dropoff_detail)
+        tvDropoff.text = buildLabeledValue(
+            prefix = "DO: ",
+            value = data.dropoffText,
+            labelColor = mutedColor,
+            labelScale = 0.8f
+        )
+
+        val tvPickup = view.findViewById<TextView>(R.id.tv_pickup_detail)
+        tvPickup.text = buildLabeledValue(
+            prefix = "PU: ",
+            value = data.pickupText,
+            labelColor = mutedColor,
+            labelScale = 0.8f
+        )
+
         val ivStopScheduled = view.findViewById<ImageView>(R.id.iv_stop_scheduled)
         val tvStopCount = view.findViewById<TextView>(R.id.tv_stop_count)
 
@@ -201,20 +232,21 @@ class OfferOverlayManager(private val context: Context) {
         prefix: String = "",
         value: String,
         suffix: String = "",
-        labelColor: Int
+        labelColor: Int,
+        labelScale: Float = 0.55f
     ): CharSequence {
         val sb = SpannableStringBuilder()
         if (prefix.isNotEmpty()) {
             val start = sb.length
             sb.append(prefix)
-            sb.setSpan(RelativeSizeSpan(0.55f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(labelScale), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(ForegroundColorSpan(labelColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         sb.append(value)
         if (suffix.isNotEmpty()) {
             val start = sb.length
             sb.append(suffix)
-            sb.setSpan(RelativeSizeSpan(0.55f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(labelScale), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(ForegroundColorSpan(labelColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return sb
